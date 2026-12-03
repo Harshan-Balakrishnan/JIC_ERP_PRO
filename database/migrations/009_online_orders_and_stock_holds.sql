@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS online_orders (
   order_no VARCHAR(45) NOT NULL UNIQUE,
   channel ENUM('website','android') NOT NULL,
   firebase_project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  firebase_uid VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  firebase_uid VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   branch_id INT NOT NULL,
   fulfilment_type ENUM('pickup') NOT NULL DEFAULT 'pickup',
   customer_name VARCHAR(150) NOT NULL,

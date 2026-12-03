@@ -3,13 +3,6 @@ declare(strict_types=1);
 
 function inventory_reserved_quantity(PDO $pdo, int $stockId, string $type, int $locationId = 0, ?string $businessDate = null, ?int $excludeOrderId = null): int {
     if ($stockId <= 0 || !in_array($type, ['factory','branch','van'], true)) throw new InvalidArgumentException('Invalid inventory reservation lookup.');
-    static $schemaReady = null;
-    if ($schemaReady === null) {
-        $st = $pdo->query("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('online_orders','online_order_items')");
-        $schemaReady = (int)$st->fetchColumn() === 2;
-    }
-    if (!$schemaReady) return 0;
-
     $locationSql = $type === 'factory' ? 'oi.stock_location_id IS NULL' : 'oi.stock_location_id=?';
     $params = [$stockId, $type];
     if ($type !== 'factory') $params[] = $locationId;
@@ -29,9 +22,14 @@ function inventory_reserved_quantity(PDO $pdo, int $stockId, string $type, int $
             WHERE oi.stock_id=? AND oi.stock_location_type=? AND {$locationSql}{$dateSql}
               AND ((o.status='pending_payment' AND o.expires_at>UTC_TIMESTAMP())
                    OR o.status IN ('payment_review','paid','preparing','ready')){$excludeSql}";
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
-    return (int)$stmt->fetchColumn();
+    try {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        return (int)$stmt->fetchColumn();
+    } catch (PDOException $e) {
+        if ($e->getCode() === '42S02') return 0;
+        throw $e;
+    }
 }
 
 function inventory_assert_available_after_change(PDO $pdo, string $type, int $locationId, int $stockId, int $newQuantity, ?string $businessDate = null, ?int $excludeOrderId = null): void {

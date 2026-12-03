@@ -47,11 +47,15 @@ function online_order_normalize_intent(array $payload): array {
     $locationId = $payload['locationId'] ?? null;
     if (!valid_catalogue_text($locationId, 80)) throw new InvalidArgumentException('Select a valid collection location.');
 
-    $name = trim((string)($payload['customerName'] ?? ''));
+    if (!is_string($payload['customerName'] ?? null) || !is_string($payload['customerPhone'] ?? null) ||
+        (isset($payload['customerNote']) && !is_string($payload['customerNote']))) {
+        throw new InvalidArgumentException('Customer details must be text.');
+    }
+    $name = trim($payload['customerName']);
     if (!valid_catalogue_text($name, 150)) throw new InvalidArgumentException('Enter your name.');
-    $phone = preg_replace('/[\s().-]+/', '', trim((string)($payload['customerPhone'] ?? ''))) ?? '';
+    $phone = preg_replace('/[\s().-]+/', '', trim($payload['customerPhone'])) ?? '';
     if (!preg_match('/^\+?[0-9]{8,15}$/D', $phone)) throw new InvalidArgumentException('Enter a valid contact phone number.');
-    $note = trim((string)($payload['customerNote'] ?? ''));
+    $note = trim($payload['customerNote'] ?? '');
     if (preg_match('//u', $note) !== 1 || preg_match_all('/./us', $note) > 255) {
         throw new InvalidArgumentException('Order note is too long or invalid.');
     }
@@ -236,7 +240,7 @@ function online_order_create(PDO $pdo, array $identity, string $channel, array $
         }
 
         $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Colombo'));
-        $expiresAt = $now->modify('+' . $holdMinutes . ' minutes')->format('Y-m-d H:i:s');
+        $expiresAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('+' . $holdMinutes . ' minutes')->format('Y-m-d H:i:s');
         $orderNo = 'JIC-ON-' . $now->format('ymdHis') . '-' . random_int(1000, 9999);
         $insert = $pdo->prepare("INSERT INTO online_orders (order_no,channel,firebase_project_id,firebase_uid,branch_id,fulfilment_type,customer_name,customer_phone,customer_note,currency,subtotal_minor,total_minor,status,expires_at) VALUES (?,?,?,?,?,'pickup',?,?,?,'LKR',?,?, 'pending_payment',?)");
         $insert->execute([
@@ -300,7 +304,8 @@ function online_order_verify_bank_payment(PDO $pdo, int $orderId, string $refere
         $order = $stmt->fetch();
         if (!$order) throw new RuntimeException('Order not found.');
         if ($order['status'] !== 'pending_payment') throw new RuntimeException('This order is not awaiting payment verification.');
-        if (strtotime((string)$order['expires_at']) <= time()) throw new RuntimeException('The stock hold has expired. Do not confirm this payment; send it for owner reconciliation.');
+        $expiry = new DateTimeImmutable((string)$order['expires_at'], new DateTimeZone('UTC'));
+        if ($expiry->getTimestamp() <= time()) throw new RuntimeException('The stock hold has expired. Do not confirm this payment; send it for owner reconciliation.');
         if ($amountMinor !== (int)$order['total_minor']) throw new RuntimeException('Bank credit must match the exact order total.');
         try {
             $payment = $pdo->prepare("INSERT INTO online_order_payments (order_id,payment_method,bank_reference,reference_hash,amount_minor,currency,status,verified_by,verified_at) VALUES (?,'bank_transfer',?,?,?,'LKR','verified',?,NOW())");
@@ -430,7 +435,7 @@ function online_order_expire_due(PDO $pdo, int $limit = 100): int {
     $limit = max(1, min(500, $limit));
     $pdo->beginTransaction();
     try {
-        $rows = $pdo->query("SELECT id FROM online_orders WHERE status='pending_payment' AND expires_at<=NOW() ORDER BY expires_at,id LIMIT " . $limit . " FOR UPDATE")->fetchAll();
+        $rows = $pdo->query("SELECT id FROM online_orders WHERE status='pending_payment' AND expires_at<=UTC_TIMESTAMP() ORDER BY expires_at,id LIMIT " . $limit . " FOR UPDATE")->fetchAll();
         foreach ($rows as $row) {
             $id = (int)$row['id'];
             $pdo->prepare("UPDATE online_orders SET status='expired' WHERE id=? AND status='pending_payment'")->execute([$id]);

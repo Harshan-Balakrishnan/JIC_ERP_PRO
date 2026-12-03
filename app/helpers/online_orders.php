@@ -258,8 +258,9 @@ function online_order_create(PDO $pdo, array $identity, string $channel, array $
                 $item['unit_price_minor'], $item['unit_cost_minor'], $item['line_total_minor'],
             ]);
         }
-        $pdo->prepare('UPDATE online_order_requests SET order_id=? WHERE channel=? AND firebase_project_id=? AND firebase_uid=? AND request_id=? AND order_id IS NULL')
-            ->execute([$orderId, $channel, $project, $uid, $intent['request_id']]);
+        $requestUpdate = $pdo->prepare('UPDATE online_order_requests SET order_id=? WHERE channel=? AND firebase_project_id=? AND firebase_uid=? AND request_id=? AND order_id IS NULL');
+        $requestUpdate->execute([$orderId, $channel, $project, $uid, $intent['request_id']]);
+        if ($requestUpdate->rowCount() !== 1) throw new LogicException('Order idempotency record could not be completed.');
         online_order_event($pdo, $orderId, 'order_created', null, ['channel' => $channel, 'locationId' => $intent['location_id']]);
         $rowStmt = $pdo->prepare('SELECT * FROM online_orders WHERE id=?');
         $rowStmt->execute([$orderId]);

@@ -69,7 +69,7 @@ function firebase_public_certificates(): array {
 
     $url = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
     $context = stream_context_create([
-        'http' => ['timeout' => 5, 'ignore_errors' => true, 'header' => "Accept: application/json\r\n"],
+        'http' => ['timeout' => 5, 'ignore_errors' => true, 'follow_location' => 0, 'max_redirects' => 0, 'header' => "Accept: application/json\r\n"],
         'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
     ]);
     $body = @file_get_contents($url, false, $context);

@@ -27,28 +27,27 @@ try {
     if (!$sale) throw new RuntimeException('Sale not found.');
     if (($sale['sale_status'] ?? '') !== 'completed') throw new RuntimeException('Only completed sales can be cancelled.');
 
-    $items = $pdo->prepare('SELECT * FROM sale_items WHERE sale_id=?');
+    $items = $pdo->prepare('SELECT * FROM sale_items WHERE sale_id=? ORDER BY stock_id,id');
     $items->execute([$saleId]);
     $saleItems = $items->fetchAll();
     $cogs = 0.0;
     foreach ($saleItems as $item) {
         $qty = (int)$item['qty'];
         $stockId = (int)$item['stock_id'];
-        $branchQty = branch_inventory_quantity_or_null($pdo, (int)$sale['branch_id'], $stockId);
-        if ($branchQty === null) {
-            $after = add_location_stock($pdo, 'factory', 0, $stockId, $qty);
-            $locationType = 'factory'; $locationId = null;
-        } else {
-            $after = add_location_stock($pdo, 'branch', (int)$sale['branch_id'], $stockId, $qty);
-            $locationType = 'branch'; $locationId = (int)$sale['branch_id'];
+        $locationType = (string)($item['stock_location_type'] ?? '');
+        $locationId = $item['stock_location_id'] !== null ? (int)$item['stock_location_id'] : 0;
+        if (!in_array($locationType, ['factory','branch','van'], true) ||
+            ($locationType !== 'factory' && $locationId <= 0)) {
+            throw new RuntimeException('This historical sale has no reliable stock-source snapshot. Owner reconciliation is required before cancellation.');
         }
+        $after = add_location_stock($pdo, $locationType, $locationId, $stockId, $qty);
         $pdo->prepare('UPDATE stock SET sold_qty=GREATEST(sold_qty-?,0) WHERE id=?')->execute([$qty, $stockId]);
         $pdo->prepare('UPDATE sale_items SET returned_qty=qty WHERE id=?')->execute([(int)$item['id']]);
         insert_stock_movement($pdo, [
             'stock_id' => $stockId,
-            'branch_id' => (int)$sale['branch_id'],
+            'branch_id' => $locationType === 'branch' ? $locationId : null,
             'location_type' => $locationType,
-            'location_id' => $locationId,
+            'location_id' => $locationType === 'factory' ? null : $locationId,
             'movement_type' => 'stock_in',
             'qty_change' => $qty,
             'balance_after' => $after,

@@ -41,7 +41,8 @@ function public_api_json_body(int $maxBytes = 65536): array {
     if (!is_string($raw) || strlen($raw) > $maxBytes) {
         json_response(['status' => 'error', 'message' => 'Request body is too large or unavailable.'], 413);
     }
-    if ($raw === '' || ltrim($raw)[0] !== '{') {
+    $trimmed = ltrim($raw);
+    if ($trimmed === '' || $trimmed[0] !== '{') {
         json_response(['status' => 'error', 'message' => 'A JSON object is required.'], 400);
     }
     $decoded = json_decode($raw, true, 32);

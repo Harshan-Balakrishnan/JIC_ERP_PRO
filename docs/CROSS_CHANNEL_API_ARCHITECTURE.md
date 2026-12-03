@@ -14,9 +14,9 @@ The website and Android app are clients. They must not independently decide fina
 
 The two Firebase projects may remain separate for client-specific authentication, editorial content, media, push notifications and app-only data while those features are migrated. They are not a shared database. Do not deploy a combined rules file to either project, configure cross-project client reads, or copy authoritative stock/order records into both projects.
 
-## First integration slice: read-only catalogue API
+## Read-only catalogue API
 
-GET /api/public/catalogue.php returns the versioned publication envelope already defined by contracts/publication-v1.*:
+GET /api/public/catalogue.php returns the versioned publication envelope defined by contracts/publication-v1.*:
 
 - mode: erp-preview;
 - projection: ERP-generated catalogue v1 with LKR minor-unit prices and a specific physical location;
@@ -24,36 +24,93 @@ GET /api/public/catalogue.php returns the versioned publication envelope already
 
 The API does not infer product matches from names. It does not expose customer data, supplier costs, internal stock movement history or staff details. It performs a read-only database transaction and never creates orders, changes inventory or records payments.
 
-The endpoint is disabled by default. It also requires an explicit edge-rate-limit readiness flag. Before enabling it on staging, configure all of the following in the server environment:
+The endpoint is disabled by default. It requires explicit enablement and an upstream edge-rate-limit readiness flag. Mapping and binding files must be outside the public web root, readable only by the ERP service account, reviewed by the owner and backed up. Use exact approved website origins; never use wildcard CORS. The readiness flag is an operator attestation, not a rate limiter implemented by PHP.
 
-    JIC_PUBLIC_CATALOGUE_ENABLED=false
-    JIC_PUBLIC_CATALOGUE_EDGE_RATE_LIMIT_CONFIRMED=false
+A missing, invalid, stale or unmapped catalogue fails closed. Clients must not substitute old prices or present stale stock as current.
+
+## Online ordering API: staging foundation only
+
+The following endpoints are implemented in the ERP development branch:
+
+| Endpoint | Purpose |
+|---|---|
+| POST /api/public/orders/create.php | Authenticated customer creates an order and reserves exact branch stock |
+| GET /api/public/orders/status.php?orderNo=... | Customer retrieves only their own order using the same Firebase project and UID |
+| POST /api/orders/verify_payment.php | ERP staff records exact bank credit after independently checking the bank account |
+| POST /api/orders/fulfil.php | ERP staff posts the paid order into the normal ERP sale, stock movement and journal |
+| CLI tools/expire_online_orders.php | Releases only unpaid expired holds; paid orders are never auto-released |
+
+The customer API requires a Firebase ID token. The ERP verifies RS256 signature, key ID, issuer, audience, subject and time claims against Google's Secure Token public certificates. The website and Android project IDs are independently allowlisted and channel-bound. No Firebase project is shared or assumed.
+
+### Configuration (all disabled or unset by default)
+
+Set these only in the private server environment after a staging review:
+
+    JIC_PUBLIC_ORDER_API_ENABLED=false
+    JIC_PUBLIC_ORDER_EDGE_RATE_LIMIT_CONFIRMED=false
+    JIC_PUBLIC_ORDER_ALLOWED_ORIGINS=https://your-approved-website-origin
+    JIC_FIREBASE_AUTH_PROJECTS=your-website-project-id,your-android-project-id
+    JIC_FIREBASE_WEBSITE_PROJECT_ID=your-website-project-id
+    JIC_FIREBASE_ANDROID_PROJECT_ID=your-android-project-id
+    JIC_FIREBASE_CERT_CACHE_FILE=/absolute/private/path/firebase-public-certs.json
     JIC_PUBLIC_CATALOGUE_MAPPING_FILE=/absolute/private/path/catalogue-mapping.json
-    JIC_PUBLIC_CATALOGUE_BINDINGS_FILE=/absolute/private/path/publication-bindings.json
-    JIC_PUBLIC_CATALOGUE_ALLOWED_ORIGINS=https://your-approved-website-origin
+    JIC_PUBLIC_ORDER_BINDINGS_FILE=/absolute/private/path/order-bindings.json
+    JIC_ONLINE_ORDER_HOLD_MINUTES=15
 
-The mapping and binding files must be outside the public web root, readable only by the ERP service account, reviewed by the owner, and backed up. Replace the example website origin with the exact approved origin; do not use a wildcard. Configure an upstream CDN/reverse-proxy rate limit before setting the readiness flag to true. The flag is an operator attestation, not a rate limiter implemented by PHP.
+The order binding file has this shape; replace every example with owner-approved product IDs and ERP SKUs:
 
-The API returns 503 until both enablement and edge-rate-limit readiness are true. A missing, invalid, stale or unmapped catalogue fails closed. Clients must not substitute old prices or present stale stock as current.
+    {
+      "website": [
+        {"productId":"website-product-id","sku":"ERP-SKU-001"}
+      ],
+      "android": [
+        {"productId":"android-product-id","sku":"ERP-SKU-001"}
+      ]
+    }
 
-## Order and payment integration: deliberately not enabled
+The catalogue mapping file remains the separate location-specific mapping. The requested public location ID must resolve each SKU to one explicit retail branch. Every ordered item must resolve to the same branch. Missing branch inventory is unavailable; the API never falls back to factory stock.
 
-The read-only catalogue endpoint is not an order API. The current Android Firebase Functions order flow remains a separate legacy implementation and must not be treated as ERP-confirmed stock or payment.
+The order API accepts a maximum 64 KB JSON body, 30 cart lines, quantities up to 100 per product, and a configured hold between 5 and 60 minutes. Hold expiry is stored and compared in UTC. Idempotency keys are bound to a canonical request fingerprint, so retries return the original order and cannot create another hold.
 
-Before online orders can be accepted, implement an ERP-owned transactional reservation/order endpoint with verified customer identity from each app's own approved identity provider; server-side SKU, location, price, promotion and delivery calculation; idempotency keys bound to a canonical request fingerprint; row-locked stock holds shared with POS, transfers, adjustments, production and receiving; an explicit order state machine and expiry/release policy; staff-side bank reconciliation based on actual bank-side evidence; and atomic ERP sale, stock ledger, accounting and audit writes.
+### Current operational scope
 
-Do not trust a client-supplied UID, amount, price, stock quantity, bank reference or paymentStatus. Because the website and Android app use separate Firebase projects, the future API must verify tokens against an explicit allowlist of project issuers/audiences, or use a dedicated trusted identity gateway. Do not assume a Firebase token from one project is valid in the other.
+- Customer collection is enabled in the design only for explicitly mapped active retail branches.
+- Factory collection, van stock, delivery, delivery fees, scheduled pickup, discounts, promotions, cash-on-delivery and refunds are not implemented in this order API.
+- The customer order currently enters pending_payment and holds stock.
+- A staff member must compare the exact credited amount and unique bank reference against the real bank account before marking payment verified. A receipt screenshot is not treated as proof of payment.
+- No customer receipt-upload endpoint or bank integration is implemented.
+- Fulfilment creates an ERP sale, stock movement and double-entry journal in one database transaction. It requires the accounting schema and configured chart-of-account entries.
+- The current accounting helper posts online receipts to the existing generic Cash and Bank control account. Bank-specific subledger mapping and statement reconciliation are still required before live financial use.
+- The ERP API currently validates Firebase token signatures and claims, but does not perform Firebase token-revocation checks or Firebase App Check verification. A short-lived trusted identity gateway or server-side revocation check is required before production enablement.
+- CORS is not authentication. Configure a real CDN/reverse-proxy rate limit for order creation, status and payment endpoints before setting the edge-rate-limit readiness flag.
 
-Until that identity and order boundary exists, keep the legacy checkout blocked in any ERP-preview staging environment. Cash-on-delivery is still an order and must not bypass stock reservation or idempotency.
+Because the above controls and business settings are incomplete, keep JIC_PUBLIC_ORDER_API_ENABLED=false. Do not connect website or Android checkout to these endpoints yet.
+
+## Inventory reservation and POS consistency
+
+Migration 009 creates online order, order item, request-idempotency, payment and event tables, and adds stock-source snapshots to sale items. Apply it only after migrations 001-008 on an isolated, backed-up staging database.
+
+The inventory helper calculates held quantities from non-expired pending-payment orders and paid/preparing/ready orders. Physical stock availability is on-hand minus active holds. POS sales, stock transfers, negative adjustments and physical reconciliations now honour those holds. Reconciliation and transfer operations use deterministic stock lock ordering where updated.
+
+POS no longer treats a missing branch balance as permission to sell factory stock. A missing branch balance is zero/unconfigured. New sale items snapshot the exact stock source. Cancellation and returns restore stock only to that recorded source. Historical sales without a reliable source snapshot are blocked from automatic stock restoration and require owner reconciliation; the current branch balance is not used to guess where old stock came from.
+
+Purchases and production additions increase physical stock and do not consume holds. Raw-material production consumption remains a separate inventory domain. All remaining direct SQL writers must be audited before production rollout; any writer that reduces physical stock must use the shared reservation guard and the same lock order.
 
 ## Reservation prototype status
 
-The Phase 4 reservation engine in this PR is synthetic CI code only. It uses TEST-* fixture identifiers and the dedicated jic_phase2_ci database. It is not connected to ERP production tables or any public endpoint. Its concurrency tests are useful design evidence, not proof that existing POS, transfers, adjustments, returns, production and receiving all respect held stock.
+The earlier Phase 4 synthetic reservation engine remains CI-only and uses TEST-* fixture identifiers in the dedicated jic_phase2_ci database. It is not connected to production ERP tables or any public endpoint. It is not a substitute for the new ERP order tables or staging concurrency tests.
 
-## Validation
+## Validation and release gates
 
-Run:
+The ERP workflow lints PHP and runs catalogue, POS idempotency, public catalogue, online-order validation, Firebase JWT, synthetic MySQL stock-hold and reservation concurrency tests.
 
-    php tests/public_catalogue_unit.php
+Before any production enablement:
 
-The GitHub Actions workflow also lints PHP and runs the existing catalogue, POS-idempotency and synthetic MySQL checks. These checks do not replace a restored staging database, real hosting/CORS/rate-limit tests, cross-channel browser/device tests or owner acceptance.
+1. Apply migration 009 to a restored non-production database and validate every schema version.
+2. Supply real project IDs, SKU/product bindings, branch mappings, private file permissions and approved origins.
+3. Add Firebase revocation and App Check validation, real edge rate limiting and an operational key-cache health check.
+4. Confirm branch stock opening balances and all direct stock writers.
+5. Add customer payment instructions, evidence upload/review, late-credit reconciliation, cancellation/refund rules and delivery/pickup policy.
+6. Configure bank-specific cash-account/subledger mapping and reconcile journals to bank statements.
+7. Complete website browser tests, Android device tests, POS-vs-online concurrency tests, payment replay tests, database restore/rollback rehearsal and owner acceptance.
+8. Only then consider enabling staging checkout. Production remains a separate explicit approval.

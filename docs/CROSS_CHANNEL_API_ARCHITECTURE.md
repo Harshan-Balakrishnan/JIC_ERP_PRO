@@ -36,7 +36,7 @@ The following endpoints are implemented in the ERP development branch:
 |---|---|
 | POST /api/public/orders/create.php | Authenticated customer creates an order and reserves exact branch stock |
 | GET /api/public/orders/status.php?orderNo=... | Customer retrieves only their own order using the same Firebase project and UID |
-| POST /api/orders/verify_payment.php | ERP staff records exact bank credit after independently checking the bank account |
+| GET /api/orders/list.php | Branch-scoped ERP order queue for authorized staff\n| POST /api/orders/verify_payment.php | ERP staff records exact bank credit after independently checking the bank account |
 | POST /api/orders/fulfil.php | ERP staff posts the paid order into the normal ERP sale, stock movement and journal |
 | CLI tools/expire_online_orders.php | Releases only unpaid expired holds; paid orders are never auto-released |
 

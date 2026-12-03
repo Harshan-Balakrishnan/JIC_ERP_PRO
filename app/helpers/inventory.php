@@ -27,7 +27,7 @@ function inventory_reserved_quantity(PDO $pdo, int $stockId, string $type, int $
             FROM online_order_items oi
             JOIN online_orders o ON o.id=oi.order_id
             WHERE oi.stock_id=? AND oi.stock_location_type=? AND {$locationSql}{$dateSql}
-              AND ((o.status='pending_payment' AND o.expires_at>NOW())
+              AND ((o.status='pending_payment' AND o.expires_at>UTC_TIMESTAMP())
                    OR o.status IN ('payment_review','paid','preparing','ready')){$excludeSql}";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);

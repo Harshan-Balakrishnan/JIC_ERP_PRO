@@ -37,3 +37,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: php tests/foundation_db_integration.php
+      - run: php tests/reservation_preview_integration.php

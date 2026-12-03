@@ -14,6 +14,9 @@
 -- 12) migrations/003_inventory_integrity.sql
 -- 13) migrations/004_accounting_double_entry.sql
 -- 14) migrations/005_reporting_views.sql
+-- 15) migrations/006_control_monitoring_v1.sql
+-- 16) migrations/007_product_multilingual_names_idempotent.sql
+-- 17) migrations/008_pos_sale_requests.sql
 --
 -- The current ZIP contains phase scripts with schema drift. The files above are the canonical migration sequence.
 -- Do not import Phase 10/11 SQL directly into a Phase 9 database; use migrations 002-005 instead.

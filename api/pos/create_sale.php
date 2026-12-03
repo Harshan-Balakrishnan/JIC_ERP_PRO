@@ -11,22 +11,33 @@ require_once __DIR__ . '/../../app/helpers/control_monitoring.php';
 require_once __DIR__ . '/../../app/helpers/alerts.php';
 require_once __DIR__ . '/../../app/helpers/session.php';
 require_once __DIR__ . '/../../app/helpers/response.php';
+require_once __DIR__ . '/../../app/helpers/pos_idempotency.php';
 
 require_method('POST');
 $user = require_permission($pdo, 'pos.create_sale');
 verify_csrf();
-$payload = request_payload();
-$items = $payload['items'] ?? [];
-$discount = (float)($payload['discount_amount'] ?? 0);
-$tendered = (float)($payload['paid_amount'] ?? 0);
-$customerId = (int)($payload['customer_id'] ?? 0);
-$paymentMethod = $payload['payment_method'] ?? 'cash';
-$allowedPayment = ['cash','card','online','credit','mixed'];
-if (!$items || !is_array($items)) json_response(['status'=>'error','message'=>'No sale items selected'], 422);
-if (!in_array($paymentMethod, $allowedPayment, true)) $paymentMethod = 'cash';
+try {
+    $normalized = pos_normalize_intent(request_payload());
+} catch (InvalidArgumentException $e) {
+    json_response(['status'=>'error','message'=>$e->getMessage(),'definitive'=>true], 422);
+}
+$requestKey = $normalized['request_id'];
+$requestHash = $normalized['fingerprint'];
+$intent = $normalized['intent'];
+$items = $intent['items'];
+$discount = $intent['discount_minor'] / 100;
+$tendered = $intent['tendered_minor'] / 100;
+$customerId = $intent['customer_id'];
+$paymentMethod = $intent['payment_method'];
+$cashierId = (int)$user['id'];
 
 try {
   $pdo->beginTransaction();
+  $prior = pos_request_claim($pdo, $cashierId, $requestKey, $requestHash);
+  if ($prior !== null) {
+      $pdo->commit();
+      json_response($prior + ['duplicate'=>true]);
+  }
   $subtotal = 0.0; $validated = []; $totalCogs = 0.0;
   $branchId = (int)($user['branch_id'] ?? 2); if ($branchId <= 0) $branchId = 2;
   $activeShift = active_shift_for_user($pdo, (int)$user['id'], $branchId);
@@ -96,9 +107,22 @@ try {
 
   post_sale_accounting($pdo, $saleId, $branchId, $total, $paid, $totalCogs, $paymentMethod, (int)$user['id']);
   log_activity($pdo, (int)$user['id'], 'sale_created', 'Invoice '.$invoiceNo.' total Rs. '.$total.($shiftId ? ' | Shift '.$shiftId : ''), 'sale', $saleId);
+  $result = ['status'=>'success','message'=>'Sale completed successfully','invoice_no'=>$invoiceNo,'sale_id'=>$saleId,'total'=>$total,'paid'=>$paid,'change_amount'=>$change,'balance'=>$outstanding];
+  pos_request_complete($pdo, $cashierId, $requestKey, $saleId, $result);
   $pdo->commit();
-  json_response(['status'=>'success','message'=>'Sale completed successfully','invoice_no'=>$invoiceNo,'sale_id'=>$saleId,'total'=>$total,'paid'=>$paid,'change_amount'=>$change,'balance'=>$outstanding]);
+  json_response($result);
+} catch (PosRequestConflict $e) {
+  if ($pdo->inTransaction()) $pdo->rollBack();
+  json_response(['status'=>'error','message'=>$e->getMessage()], 409);
+} catch (PDOException | LogicException $e) {
+  if ($pdo->inTransaction()) $pdo->rollBack();
+  error_log('POS request failed: ' . $e->getMessage());
+  json_response(['status'=>'error','message'=>'Sale outcome must be checked. Retry the same request or contact the owner.'], 500);
+} catch (RuntimeException $e) {
+  if ($pdo->inTransaction()) $pdo->rollBack();
+  json_response(['status'=>'error','message'=>$e->getMessage(),'definitive'=>true], 422);
 } catch (Throwable $e) {
   if ($pdo->inTransaction()) $pdo->rollBack();
-  json_response(['status'=>'error','message'=>$e->getMessage()], 422);
+  error_log('POS request failed: ' . $e->getMessage());
+  json_response(['status'=>'error','message'=>'Sale outcome must be checked. Retry the same request or contact the owner.'], 500);
 }

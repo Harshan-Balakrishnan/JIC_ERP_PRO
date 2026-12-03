@@ -1,0 +1,18 @@
+name: ERP Foundation Checks
+on:
+  pull_request:
+  push:
+    branches: [main, 'feature/jic-phase-1-foundation']
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: php -v
+      - run: find app api public tests -name '*.php' -print0 | xargs -0 -n 1 php -l
+      - run: php tests/pos_idempotency_unit.php
+      - run: node --check public/assets/js/pos.js
+      - run: node --test contracts/catalogue-v1.test.cjs

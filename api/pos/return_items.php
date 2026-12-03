@@ -40,18 +40,17 @@ try {
         if ($qty > $remaining) throw new RuntimeException('Return quantity exceeds sold quantity.');
 
         $stockId = (int)$item['stock_id'];
-        $branchQty = branch_inventory_quantity_or_null($pdo, (int)$sale['branch_id'], $stockId);
-        if ($branchQty === null) {
-            $after = add_location_stock($pdo, 'factory', 0, $stockId, $qty);
-            $locationType = 'factory'; $locationId = null;
-        } else {
-            $after = add_location_stock($pdo, 'branch', (int)$sale['branch_id'], $stockId, $qty);
-            $locationType = 'branch'; $locationId = (int)$sale['branch_id'];
+        $locationType = (string)($item['stock_location_type'] ?? '');
+        $locationId = $item['stock_location_id'] !== null ? (int)$item['stock_location_id'] : 0;
+        if (!in_array($locationType, ['factory','branch','van'], true) ||
+            ($locationType !== 'factory' && $locationId <= 0)) {
+            throw new RuntimeException('This historical sale has no reliable stock-source snapshot. Owner reconciliation is required before returning stock.');
         }
+        $after = add_location_stock($pdo, $locationType, $locationId, $stockId, $qty);
         $pdo->prepare('UPDATE stock SET sold_qty=GREATEST(sold_qty-?,0) WHERE id=?')->execute([$qty, $stockId]);
         $pdo->prepare('UPDATE sale_items SET returned_qty=returned_qty+? WHERE id=?')->execute([$qty, $itemId]);
         insert_stock_movement($pdo, [
-            'stock_id'=>$stockId,'branch_id'=>(int)$sale['branch_id'],'location_type'=>$locationType,'location_id'=>$locationId,
+            'stock_id'=>$stockId,'branch_id'=>$locationType==='branch'?$locationId:null,'location_type'=>$locationType,'location_id'=>$locationType==='factory'?null:$locationId,
             'movement_type'=>'stock_in','qty_change'=>$qty,'balance_after'=>$after,'reference_type'=>'sale_return','reference_id'=>$saleId,
             'note'=>'Returned stock: '.substr($reason,0,180),'created_by'=>(int)$user['id']
         ]);

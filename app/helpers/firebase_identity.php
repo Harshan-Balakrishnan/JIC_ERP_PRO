@@ -134,7 +134,7 @@ function firebase_verify_identity_token(string $token, array $allowedProjects, ?
     }
     $uid = $claims['sub'] ?? null;
     if (!is_string($uid) || trim($uid) === '' || strlen($uid) > 128 ||
-        preg_match('/[\\x00-\\x1F\\x7F]/', $uid)) {
+        str_contains($uid, '/') || preg_match('/[\\x00-\\x1F\\x7F]/', $uid)) {
         throw new RuntimeException('Customer identity subject is invalid.');
     }
 

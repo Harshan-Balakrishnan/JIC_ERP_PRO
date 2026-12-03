@@ -27,6 +27,30 @@ function apply_public_api_cors(string $originsEnvKey): void {
     }
 }
 
+
+function public_api_json_body(int $maxBytes = 65536): array {
+    $contentType = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0]));
+    if ($contentType !== 'application/json') {
+        json_response(['status' => 'error', 'message' => 'Content-Type must be application/json.'], 415);
+    }
+    $length = filter_var($_SERVER['CONTENT_LENGTH'] ?? null, FILTER_VALIDATE_INT);
+    if ($length !== false && $length !== null && $length > $maxBytes) {
+        json_response(['status' => 'error', 'message' => 'Request body is too large.'], 413);
+    }
+    $raw = file_get_contents('php://input', false, null, 0, $maxBytes + 1);
+    if (!is_string($raw) || strlen($raw) > $maxBytes) {
+        json_response(['status' => 'error', 'message' => 'Request body is too large or unavailable.'], 413);
+    }
+    if ($raw === '' || ltrim($raw)[0] !== '{') {
+        json_response(['status' => 'error', 'message' => 'A JSON object is required.'], 400);
+    }
+    $decoded = json_decode($raw, true, 32);
+    if (!is_array($decoded) || json_last_error() !== JSON_ERROR_NONE) {
+        json_response(['status' => 'error', 'message' => 'Invalid JSON request.'], 400);
+    }
+    return $decoded;
+}
+
 function require_public_order_channel(): string {
     $channel = strtolower(trim($_SERVER['HTTP_X_JIC_CHANNEL'] ?? ''));
     if (!in_array($channel, ['website', 'android'], true)) {

@@ -1,0 +1,22 @@
+DirectoryIndex index.php
+Options -Indexes
+ServerSignature Off
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(?:app|database|docs|scripts|storage|tests|tools)(?:/|$) - [F,L,NC]
+</IfModule>
+
+<FilesMatch "(^\.env$|composer\.(json|lock)$|.*\.(sql|bak|zip|tar|gz|log|sh|md)$)">
+  Require all denied
+</FilesMatch>
+
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^manifest\.webmanifest$ public/manifest.webmanifest [L]
+  RewriteRule ^service-worker\.js$ public/service-worker.js [L]
+  RewriteRule ^offline\.html$ public/offline.html [L]
+  RewriteRule ^assets/(.*)$ public/assets/$1 [L]
+  RewriteRule ^(login|index|dashboard|pos|sales_report|inventory|stock_ledger|suppliers|purchases|customers|employees|attendance|payroll|production|expenses|accounting|change_password|product_stock|shifts|daily_closing|owner_dashboard|alerts|audit_dashboard|mobile_install)\.php$ public/$1.php [L]
+</IfModule>

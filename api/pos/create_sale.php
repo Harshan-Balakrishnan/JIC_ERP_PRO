@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+header('Content-Type: application/json; charset=utf-8');
+
+require_once __DIR__ . '/../../app/config/db.php';
+require_once __DIR__ . '/../../app/middleware/auth.php';
+require_once __DIR__ . '/../../app/helpers/audit.php';
+require_once __DIR__ . '/../../app/helpers/accounting.php';
+require_once __DIR__ . '/../../app/helpers/inventory.php';
+require_once __DIR__ . '/../../app/helpers/control_monitoring.php';
+require_once __DIR__ . '/../../app/helpers/alerts.php';
+require_once __DIR__ . '/../../app/helpers/session.php';
+require_once __DIR__ . '/../../app/helpers/response.php';
+
+require_method('POST');
+$user = require_permission($pdo, 'pos.create_sale');
+verify_csrf();
+$payload = request_payload();
+$items = $payload['items'] ?? [];
+$discount = (float)($payload['discount_amount'] ?? 0);
+$tendered = (float)($payload['paid_amount'] ?? 0);
+$customerId = (int)($payload['customer_id'] ?? 0);
+$paymentMethod = $payload['payment_method'] ?? 'cash';
+$allowedPayment = ['cash','card','online','credit','mixed'];
+if (!$items || !is_array($items)) json_response(['status'=>'error','message'=>'No sale items selected'], 422);
+if (!in_array($paymentMethod, $allowedPayment, true)) $paymentMethod = 'cash';
+
+try {
+  $pdo->beginTransaction();
+  $subtotal = 0.0; $validated = []; $totalCogs = 0.0;
+  $branchId = (int)($user['branch_id'] ?? 2); if ($branchId <= 0) $branchId = 2;
+  $activeShift = active_shift_for_user($pdo, (int)$user['id'], $branchId);
+  $shiftId = $activeShift ? (int)$activeShift['id'] : null;
+
+  if ($customerId > 0) {
+      $cust = $pdo->prepare('SELECT id FROM customers WHERE id=? AND deleted_at IS NULL AND status="active" FOR UPDATE');
+      $cust->execute([$customerId]);
+      if (!$cust->fetchColumn()) throw new RuntimeException('Selected customer was not found.');
+  } else {
+      $customerId = null;
+  }
+
+  foreach ($items as $item) {
+    $stockId = (int)($item['stock_id'] ?? 0); $qty = (int)($item['qty'] ?? 0);
+    if ($stockId <= 0 || $qty <= 0) throw new RuntimeException('Invalid product quantity');
+    $stmt = $pdo->prepare('SELECT id, product_name, price, cost_price, current_stock FROM stock WHERE id=? AND deleted_at IS NULL AND status="active" FOR UPDATE');
+    $stmt->execute([$stockId]); $product = $stmt->fetch();
+    if (!$product) throw new RuntimeException('Product not found');
+
+    $branchQty = branch_inventory_quantity_or_null($pdo, $branchId, $stockId);
+    $stockSource = $branchQty === null ? 'factory' : 'branch';
+    $availableQty = $branchQty === null ? (int)$product['current_stock'] : $branchQty;
+    if ($availableQty < $qty) throw new RuntimeException($product['product_name'].' has insufficient stock');
+
+    $lineTotal = round((float)$product['price'] * $qty, 2);
+    $lineCogs = round((float)$product['cost_price'] * $qty, 2);
+    $subtotal += $lineTotal; $totalCogs += $lineCogs;
+    $validated[] = ['product'=>$product, 'qty'=>$qty, 'line_total'=>$lineTotal, 'line_cogs'=>$lineCogs, 'source'=>$stockSource, 'available'=>$availableQty];
+  }
+  if ($discount < 0 || $discount > $subtotal) throw new RuntimeException('Invalid discount amount');
+  $total = round($subtotal - $discount, 2);
+  if ($tendered < 0) throw new RuntimeException('Invalid paid amount');
+  $paid = $paymentMethod === 'credit' ? 0.0 : min($tendered, $total);
+  $change = $paymentMethod === 'credit' ? 0.0 : max(0.0, $tendered - $total);
+  $outstanding = max(0.0, $total - $paid);
+  $status = $outstanding <= 0 ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid');
+  $invoiceNo = 'JIC-' . date('Ymd-His') . '-' . random_int(100, 999);
+  $stmt = $pdo->prepare('INSERT INTO sales (invoice_no, branch_id, customer_id, cashier_id, shift_id, subtotal, discount_amount, total_amount, paid_amount, balance_amount, payment_method, payment_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+  $stmt->execute([$invoiceNo, $branchId, $customerId, (int)$user['id'], $shiftId, $subtotal, $discount, $total, $paid, $outstanding, $paymentMethod, $status]);
+  $saleId = (int)$pdo->lastInsertId();
+
+  $itemStmt = $pdo->prepare('INSERT INTO sale_items (sale_id, stock_id, product_name, qty, unit_price, cost_price, line_total) VALUES (?,?,?,?,?,?,?)');
+  foreach ($validated as $row) {
+    $p = $row['product']; $qty = $row['qty'];
+    $itemStmt->execute([$saleId, $p['id'], $p['product_name'], $qty, $p['price'], $p['cost_price'], $row['line_total']]);
+    if ($row['source'] === 'branch') {
+        $after = add_location_stock($pdo, 'branch', $branchId, (int)$p['id'], -$qty);
+    } else {
+        $after = add_location_stock($pdo, 'factory', 0, (int)$p['id'], -$qty);
+    }
+    $pdo->prepare('UPDATE stock SET sold_qty=sold_qty+? WHERE id=?')->execute([$qty, $p['id']]);
+    insert_stock_movement($pdo, [
+        'stock_id'=>$p['id'], 'branch_id'=>$branchId, 'location_type'=>$row['source'] === 'branch' ? 'branch' : 'factory', 'location_id'=>$row['source'] === 'branch' ? $branchId : null,
+        'movement_type'=>'sale', 'qty_change'=>-$qty, 'balance_after'=>$after, 'reference_type'=>'sale', 'reference_id'=>$saleId, 'note'=>'POS sale '.$invoiceNo, 'created_by'=>$user['id']
+    ]);
+  }
+
+  if ($customerId !== null) {
+      $points = (int)floor($total / 100);
+      $pdo->prepare('UPDATE customers SET total_spent=total_spent+?, visit_count=visit_count+1, last_purchase_at=NOW() WHERE id=?')
+          ->execute([$total, $customerId]);
+      if ($points > 0) {
+          add_loyalty_points($pdo, $customerId, $points, 'earn', $saleId, 'sale', $saleId, 'Auto-earned from invoice '.$invoiceNo, (int)$user['id']);
+      }
+  }
+
+  post_sale_accounting($pdo, $saleId, $branchId, $total, $paid, $totalCogs, $paymentMethod, (int)$user['id']);
+  log_activity($pdo, (int)$user['id'], 'sale_created', 'Invoice '.$invoiceNo.' total Rs. '.$total.($shiftId ? ' | Shift '.$shiftId : ''), 'sale', $saleId);
+  $pdo->commit();
+  json_response(['status'=>'success','message'=>'Sale completed successfully','invoice_no'=>$invoiceNo,'sale_id'=>$saleId,'total'=>$total,'paid'=>$paid,'change_amount'=>$change,'balance'=>$outstanding]);
+} catch (Throwable $e) {
+  if ($pdo->inTransaction()) $pdo->rollBack();
+  json_response(['status'=>'error','message'=>$e->getMessage()], 422);
+}

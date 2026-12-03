@@ -1,0 +1,4 @@
+function esc(v){return String(v??'').replace(/[&<>'"`=\/]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;','`':'&#96;','=':'&#61;','/':'&#47;'}[c]));}
+function loadSuppliers(){ $.getJSON('../api/suppliers/list.php', function(res){ let html=''; (res.data||[]).forEach(s=>{ html+=`<tr><td>${esc(s.supplier_code)}</td><td>${esc(s.supplier_name)}</td><td>${esc(s.contact_person||'')}</td><td>${esc(s.phone||'')}</td><td>Rs. ${Number(s.current_balance||0).toFixed(2)}</td><td>${esc(s.status)}</td></tr>`; }); $('#supplierRows').html(html||'<tr><td colspan="6" class="text-center">No suppliers found</td></tr>'); }); }
+$('#supplierForm').on('submit', function(e){ e.preventDefault(); $.ajax({url:'../api/suppliers/create.php', method:'POST', data:$(this).serialize(), dataType:'json', success:function(r){ alert(r.message); if(r.status==='success'){ $('#supplierForm')[0].reset(); loadSuppliers(); } }}); });
+loadSuppliers();

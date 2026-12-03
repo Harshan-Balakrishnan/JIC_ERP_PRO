@@ -1,0 +1,8 @@
+<?php
+require_once __DIR__ . '/../app/helpers/session.php';
+require_once __DIR__ . '/../app/middleware/auth.php';
+security_headers();
+start_secure_session();
+require_login();
+?>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install Mobile App - JIC ERP PRO</title><link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet"><link rel="stylesheet" href="assets/css/style.css"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b2e4f"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png"></head><body><main class="container py-5"><section class="panel mx-auto" style="max-width:680px"><h1>Install JIC ERP PRO</h1><p>This installs a secure app icon that connects to the company ERP. The app does not store sales, stock, accounting, payroll, or customer data for offline use.</p><h2 class="h5">Android</h2><ol><li>Open this page in Chrome or Edge.</li><li>Tap <strong>Install Mobile App</strong> when it appears, or use the browser menu → <strong>Install app</strong>.</li></ol><h2 class="h5">iPhone / iPad</h2><ol><li>Open this page in Safari.</li><li>Tap Share.</li><li>Tap <strong>Add to Home Screen</strong>.</li></ol><p class="text-danger fw-bold">Only install from the official HTTPS ERP address.</p><a href="login.php" class="btn btn-main">Return to Login</a></section></main><script src="assets/js/pwa.js" defer></script></body></html>

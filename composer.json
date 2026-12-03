@@ -1,0 +1,26 @@
+{
+  "name": "janushan/erp-pro-stabilized",
+  "description": "Production hardening package for JANUSHAN ERP PRO",
+  "type": "project",
+  "require": {
+    "php": ">=8.1"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^10.5"
+  },
+  "suggest": {
+    "dompdf/dompdf": "Install if server-side PDF generation is required instead of browser print-to-PDF.",
+    "phpoffice/phpspreadsheet": "Install if native XLSX export is required instead of CSV/Excel-compatible export."
+  },
+  "autoload": {
+    "files": [
+      "app/config/env.php",
+      "app/helpers/session.php",
+      "app/helpers/response.php",
+      "app/helpers/audit.php",
+      "app/helpers/accounting.php",
+      "app/helpers/inventory.php",
+      "app/helpers/security.php"
+    ]
+  }
+}

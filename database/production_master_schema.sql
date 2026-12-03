@@ -1,0 +1,19 @@
+-- JANUSHAN ERP PRO Canonical Production Database Build
+-- Run on a fresh database in this order:
+-- 1) schema_phase2_auth.sql
+-- 2) schema.sql only for categories/stock if needed, or create categories/stock before Phase 3
+-- 3) schema_phase3_pos_sales.sql
+-- 4) schema_phase4_inventory.sql
+-- 5) schema_phase5_purchases_suppliers.sql
+-- 6) schema_phase6_customers_loyalty.sql
+-- 7) schema_phase7_hr_payroll.sql
+-- 8) schema_phase8_production.sql
+-- 9) schema_phase9_accounting_finance.sql
+-- 10) migrations/001_security_hardening.sql
+-- 11) migrations/002_database_consolidation.sql
+-- 12) migrations/003_inventory_integrity.sql
+-- 13) migrations/004_accounting_double_entry.sql
+-- 14) migrations/005_reporting_views.sql
+--
+-- The current ZIP contains phase scripts with schema drift. The files above are the canonical migration sequence.
+-- Do not import Phase 10/11 SQL directly into a Phase 9 database; use migrations 002-005 instead.

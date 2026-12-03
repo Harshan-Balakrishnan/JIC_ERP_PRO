@@ -1,0 +1,68 @@
+body{min-height:100vh;background:linear-gradient(135deg,#071a52,#0b3d91,#f7f7ff);font-family:Arial,sans-serif}.glass-card{max-width:760px;padding:32px;border-radius:26px;background:rgba(255,255,255,.22);backdrop-filter:blur(20px);box-shadow:0 25px 60px rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.35)}h1{font-weight:900;color:white;letter-spacing:1px}.subtitle{color:#eef}.form-label{color:white;font-weight:700}.form-control{border-radius:14px;padding:12px}.btn-main{background:#e21b3c;color:white;font-weight:800;border-radius:16px;padding:14px}.btn-main:hover{background:#b91430;color:white}
+
+.login-card{max-width:480px}.demo{color:#fff;font-weight:700}.topbar{background:#071a52;box-shadow:0 10px 30px rgba(0,0,0,.2)}.kpi-card,.panel{background:rgba(255,255,255,.9);border-radius:22px;padding:24px;box-shadow:0 18px 45px rgba(7,26,82,.15)}.kpi-card span{color:#6c757d;font-weight:800}.kpi-card h2{font-weight:900;color:#071a52}.panel h4{font-weight:900;color:#071a52}.table th{color:#071a52}
+
+
+/* JIC brand refinement */
+:root{--jic-navy:#071a52;--jic-blue:#0b3d91;--jic-red:#e21b3c;--jic-ink:#172033;--jic-muted:#667085}
+body{color:var(--jic-ink)}
+.login-card{max-width:560px;padding:clamp(22px,4vw,36px);background:rgba(15,31,63,.78);border-color:rgba(255,255,255,.22)}
+.login-brand{display:flex;align-items:center;gap:18px;margin-bottom:28px}
+.login-logo{width:116px;height:116px;flex:0 0 116px;object-fit:contain;background:#fff;border-radius:20px;padding:5px;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.brand-kicker{font-size:.7rem;font-weight:800;letter-spacing:.12em;color:#ffd8df;margin:0 0 5px}
+.login-brand h1{font-size:clamp(1.45rem,3.8vw,2rem);line-height:1.05;margin:0 0 8px;color:#fff}
+.login-brand .subtitle{font-size:.92rem;line-height:1.35;margin:0;color:#e6edff}
+.brand-mark{width:38px;height:38px;object-fit:contain;background:#fff;border-radius:9px;padding:2px}
+.brand-title{line-height:1.1}
+.brand-subtitle{font-size:.58rem;letter-spacing:.12em;font-weight:700;color:#ffd5dd}
+.topbar{background:linear-gradient(105deg,#071a52,#102d69 65%,#8e1227)}
+.btn-main{background:var(--jic-red);border:1px solid rgba(255,255,255,.16);transition:transform .16s ease,background .16s ease,box-shadow .16s ease}
+.btn-main:hover{background:#b91430;transform:translateY(-1px);box-shadow:0 8px 20px rgba(226,27,60,.25)}
+.form-control:focus{border-color:#e21b3c;box-shadow:0 0 0 .22rem rgba(226,27,60,.18)}
+@media(max-width:480px){.login-brand{align-items:flex-start;gap:12px}.login-logo{width:82px;height:82px;flex-basis:82px;border-radius:15px}.login-card{padding:22px!important}}
+
+
+/* Login logo overflow fix (v3): constrain the brand image even if generic image rules are loaded. */
+.login-brand{width:100%;min-width:0;max-width:100%;box-sizing:border-box;align-items:center;overflow:hidden}
+.login-brand>div{min-width:0;flex:1 1 auto}
+.login-brand>.login-logo{display:block!important;width:116px!important;height:116px!important;min-width:116px!important;max-width:116px!important;min-height:116px!important;max-height:116px!important;flex:0 0 116px!important;object-fit:contain!important;object-position:center!important;box-sizing:border-box!important}
+html,body{max-width:100%;overflow-x:hidden}
+.login-card{width:100%;box-sizing:border-box}
+@media(max-width:480px){.login-brand{gap:12px}.login-brand>.login-logo{width:76px!important;height:76px!important;min-width:76px!important;max-width:76px!important;min-height:76px!important;max-height:76px!important;flex-basis:76px!important}.login-brand h1{font-size:1.45rem}}
+
+
+/* JIC ERP PRO UI/UX refinement v4 */
+:root{--jic-radius:18px;--jic-shadow:0 12px 34px rgba(7,26,82,.12)}
+html{scroll-behavior:smooth}
+body{background:linear-gradient(135deg,#eef3ff 0%,#f7f9ff 48%,#e8efff 100%);background-attachment:fixed}
+.topbar{position:sticky;top:0;z-index:1030;min-height:66px;padding:.45rem .8rem;background:linear-gradient(105deg,#071a52 0%,#123a86 68%,#7b1730 100%);backdrop-filter:blur(12px)}
+/* Prevent the brand image from ever expanding to its source-image dimensions. */
+img.brand-mark,img[src*="jic-logo"]{width:42px!important;height:42px!important;min-width:42px!important;max-width:42px!important;min-height:42px!important;max-height:42px!important;object-fit:contain!important;object-position:center!important;display:inline-block!important;flex:0 0 42px!important;border-radius:10px;background:#fff;padding:2px;box-sizing:border-box}
+.login-brand img.login-logo,img.login-logo{width:116px!important;height:116px!important;min-width:116px!important;max-width:116px!important;min-height:116px!important;max-height:116px!important;object-fit:contain!important;flex:0 0 116px!important}
+.navbar-brand{max-width:min(78vw,460px);white-space:normal;line-height:1.2}
+.brand-title{font-size:1rem}.brand-subtitle{font-size:.65rem;letter-spacing:.08em}
+main.container-fluid{max-width:1800px;margin-inline:auto}
+.kpi-card,.panel{border:1px solid rgba(255,255,255,.85);border-radius:var(--jic-radius);box-shadow:var(--jic-shadow);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.kpi-card:hover,.panel:hover{box-shadow:0 16px 38px rgba(7,26,82,.16);border-color:#d8e3ff}
+.kpi-card{padding:clamp(16px,1.7vw,24px);background:rgba(255,255,255,.94)}
+.kpi-card h2{font-size:clamp(1.35rem,2.2vw,2rem)}
+.panel{padding:clamp(16px,1.8vw,24px);background:rgba(255,255,255,.96)}
+.panel h4{font-size:clamp(1.05rem,1.5vw,1.35rem);margin-bottom:1rem}
+.table{--bs-table-bg:transparent;margin-bottom:0}
+.table thead th{font-size:.82rem;text-transform:none;letter-spacing:.01em;white-space:nowrap;border-bottom:1px solid #cbd5e1}
+.table td{vertical-align:middle}
+.table-hover tbody tr{transition:background-color .15s ease}
+.btn{transition:transform .16s ease,box-shadow .16s ease,background-color .16s ease}
+.btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 5px 13px rgba(7,26,82,.12)}
+.form-control,.form-select{border-radius:11px;border-color:#d7deea;min-height:42px}
+.form-control:focus,.form-select:focus{border-color:#4269c8;box-shadow:0 0 0 .2rem rgba(66,105,200,.14)}
+.modal-content{border:0;border-radius:18px;overflow:hidden;box-shadow:0 24px 70px rgba(4,18,53,.25)}
+.modal-header{background:#f4f7ff;border-bottom-color:#e1e7f2}
+.badge{font-weight:700;letter-spacing:.01em}
+#jicLanguageControl{transition:transform .18s ease,box-shadow .18s ease}
+#jicLanguageControl:focus-within{box-shadow:0 0 0 3px rgba(66,105,200,.2),0 5px 18px rgba(0,0,0,.18)}
+@keyframes jicRiseIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+.kpi-card,.panel{animation:jicRiseIn .36s ease both}
+.kpi-card:nth-child(2){animation-delay:.04s}.kpi-card:nth-child(3){animation-delay:.08s}.kpi-card:nth-child(4){animation-delay:.12s}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+@media(max-width:767.98px){main.container-fluid{padding:14px!important}.topbar .navbar-brand{font-size:.95rem}.kpi-card,.panel{border-radius:15px}.table-responsive{border-radius:10px}.table td,.table th{padding:.65rem .55rem}.navbar-brand img.brand-mark{width:36px!important;height:36px!important;min-width:36px!important;max-width:36px!important;min-height:36px!important;max-height:36px!important;flex-basis:36px!important}}

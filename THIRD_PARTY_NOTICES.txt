@@ -1,0 +1,12 @@
+JANUSHAN ERP PRO local frontend dependencies
+
+Bootstrap v5.1.1
+Copyright 2011-2021 The Bootstrap Authors and Twitter, Inc.
+Licensed under MIT.
+
+jQuery v3.6.1
+Copyright OpenJS Foundation and other contributors.
+Licensed under MIT.
+
+These files are included locally under public/assets/vendor so core screens can work without loading Bootstrap or jQuery from a CDN.
+Chart.js remains optional for the accounting chart; accounting tables and calculations continue to work if the chart library is unavailable.

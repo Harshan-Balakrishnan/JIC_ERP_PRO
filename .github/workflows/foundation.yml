@@ -15,6 +15,7 @@ jobs:
       - run: find app api public tests tools -name '*.php' -print0 | xargs -0 -n 1 php -l
       - run: php tests/pos_idempotency_unit.php
       - run: php tests/catalogue_export_unit.php
+      - run: php tests/public_catalogue_unit.php
       - run: node --check public/assets/js/pos.js
       - run: node --check public/assets/js/owner_dashboard.js
       - run: node --test tests/owner-radar.test.cjs
@@ -31,7 +32,7 @@ jobs:
           MYSQL_ROOT_HOST: "%"
         ports:
           - 3306:3306
-        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=10
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --timeout=5s --retries=10
     env:
       JIC_SYNTHETIC_CI_DB: "1"
     steps:

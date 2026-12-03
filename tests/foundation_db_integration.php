@@ -58,5 +58,21 @@ $blocked=false;
 try { inventory_assert_available_after_change($pdo,'branch',2,1,4); }
 catch(RuntimeException $e) { $blocked=true; }
 check_db($blocked,'inventory cannot be reduced below active order holds');
+$pdo->exec('INSERT INTO branch_inventory VALUES (2,1,10,5,NULL)');
+$pdo->beginTransaction();
+$blocked=false;
+try { add_location_stock($pdo,'branch',2,1,-6); }
+catch(RuntimeException $e) { $blocked=true; }
+check_db($blocked,'shared inventory helper blocks a sale that would consume held stock');
+$pdo->rollBack();
+$pdo->beginTransaction();
+check_db(add_location_stock($pdo,'branch',2,1,-5)===5,'sale may consume only unreserved stock');
+$pdo->rollBack();
+$pdo->beginTransaction();
+$blocked=false;
+try { set_location_stock($pdo,'branch',2,1,4); }
+catch(RuntimeException $e) { $blocked=true; }
+check_db($blocked,'physical count cannot overwrite reserved quantity');
+$pdo->rollBack();
 
 echo "Synthetic MySQL request ledger, catalogue and stock-hold checks passed\n";

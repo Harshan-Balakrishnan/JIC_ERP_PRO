@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS online_order_items (
 CREATE TABLE IF NOT EXISTS online_order_requests (
   channel ENUM('website','android') NOT NULL,
   firebase_project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  firebase_uid VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  firebase_uid VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   request_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   request_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   order_id BIGINT UNSIGNED NULL,

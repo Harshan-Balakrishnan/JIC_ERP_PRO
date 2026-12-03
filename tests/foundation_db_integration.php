@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../app/helpers/catalogue_export.php';
+require_once __DIR__ . '/../app/helpers/inventory.php';
 if (getenv('JIC_SYNTHETIC_CI_DB') !== '1') {
     fwrite(STDERR,"This test is restricted to the isolated synthetic CI database.\n"); exit(2);
 }
@@ -40,4 +41,22 @@ $projection=export_catalogue($pdo,$mapping,'2026-12-03');
 check_db($projection['items'][0]['availability']==='unknown','no fallback to factory when branch row missing');
 check_db($projection['items'][1]['availability']==='sold-out','van zero quantity is authoritative');
 check_db($projection['items'][0]['priceMinor']===12525,'decimal price');
-echo "Synthetic MySQL request ledger and catalogue integration passed\n";
+$pdo->exec("CREATE TEMPORARY TABLE online_orders (id BIGINT PRIMARY KEY, status VARCHAR(40), expires_at DATETIME)");
+$pdo->exec("CREATE TEMPORARY TABLE online_order_items (order_id BIGINT, stock_id INT, stock_location_type VARCHAR(20), stock_location_id INT NULL, stock_business_date DATE NULL, quantity INT)");
+$pdo->exec("INSERT INTO online_orders VALUES
+ (1,'pending_payment',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)),
+ (2,'pending_payment',DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE)),
+ (3,'paid',DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 MINUTE)),
+ (4,'fulfilled',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE)),
+ (5,'paid',DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 MINUTE))");
+$pdo->exec("INSERT INTO online_order_items VALUES
+ (1,1,'branch',2,NULL,2),(2,1,'branch',2,NULL,7),(3,1,'branch',2,NULL,3),
+ (4,1,'branch',2,NULL,4),(5,1,'branch',3,NULL,9)");
+check_db(inventory_reserved_quantity($pdo,1,'branch',2)===5,'only live and paid reservations reduce available stock');
+inventory_assert_available_after_change($pdo,'branch',2,1,5);
+$blocked=false;
+try { inventory_assert_available_after_change($pdo,'branch',2,1,4); }
+catch(RuntimeException $e) { $blocked=true; }
+check_db($blocked,'inventory cannot be reduced below active order holds');
+
+echo "Synthetic MySQL request ledger, catalogue and stock-hold checks passed\n";

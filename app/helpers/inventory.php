@@ -148,22 +148,24 @@ function add_location_stock(PDO $pdo, string $type, int $locationId, int $stockI
             ->execute([$locationId, $stockId, $businessDate]);
         $upd = $pdo->prepare("UPDATE {$table} SET quantity=quantity+? WHERE {$idCol}=? AND stock_id=? AND business_date=? AND deleted_at IS NULL AND quantity + ? >= 0");
         $upd->execute([$delta, $locationId, $stockId, $businessDate, $delta]);
+        $changed = $upd->rowCount();
         $stmt = $pdo->prepare("SELECT quantity FROM {$table} WHERE {$idCol}=? AND stock_id=? AND business_date=? AND deleted_at IS NULL");
         $stmt->execute([$locationId, $stockId, $businessDate]);
         $current = $stmt->fetchColumn();
         if ($current === false) throw new RuntimeException('Van inventory balance is not active.');
-        if ($delta < 0 && (int)$current < 0) throw new RuntimeException('Insufficient van stock.');
+        if ($changed === 0 && $delta < 0 && (int)$current < -$delta) throw new RuntimeException('Insufficient van stock.');
         return (int)$current;
     } else {
         $pdo->prepare("INSERT INTO {$table} ({$idCol}, stock_id, quantity) VALUES (?,?,0) ON DUPLICATE KEY UPDATE quantity=quantity")
             ->execute([$locationId, $stockId]);
         $upd = $pdo->prepare("UPDATE {$table} SET quantity=quantity+? WHERE {$idCol}=? AND stock_id=? AND deleted_at IS NULL AND quantity + ? >= 0");
         $upd->execute([$delta, $locationId, $stockId, $delta]);
+        $changed = $upd->rowCount();
         $stmt = $pdo->prepare("SELECT quantity FROM {$table} WHERE {$idCol}=? AND stock_id=? AND deleted_at IS NULL");
         $stmt->execute([$locationId, $stockId]);
         $current = $stmt->fetchColumn();
         if ($current === false) throw new RuntimeException('Branch inventory balance is not active.');
-        if ($delta < 0 && (int)$current < 0) throw new RuntimeException('Insufficient branch stock.');
+        if ($changed === 0 && $delta < 0 && (int)$current < -$delta) throw new RuntimeException('Insufficient branch stock.');
         return (int)$current;
     }
     $balance = (int)$stmt->fetchColumn();

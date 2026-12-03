@@ -4,10 +4,21 @@ declare(strict_types=1);
 final class PosRequestConflict extends RuntimeException {}
 
 function pos_minor_amount(mixed $value): int {
-    if (!is_numeric($value)) throw new InvalidArgumentException('Invalid monetary amount.');
-    $n = (float)$value;
-    if (!is_finite($n) || $n < 0 || $n > 1000000000) throw new InvalidArgumentException('Invalid monetary amount.');
-    return (int)round($n * 100, 0, PHP_ROUND_HALF_UP);
+    // Convert decimal intent before rounding. Multiplying binary floats first can
+    // round a half-cent below its intended decimal boundary.
+    if (is_int($value)) $raw = (string)$value;
+    elseif (is_float($value) && is_finite($value)) $raw = json_encode($value, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+    elseif (is_string($value)) $raw = trim($value);
+    else throw new InvalidArgumentException('Invalid monetary amount.');
+    if (!preg_match('/^(\d+)(?:\.(\d+))?$/D', $raw, $parts)) throw new InvalidArgumentException('Invalid monetary amount.');
+    $wholeText = ltrim($parts[1], '0');
+    if (strlen($wholeText) > 10) throw new InvalidArgumentException('Invalid monetary amount.');
+    $whole = (int)$wholeText;
+    if ($whole > 1000000000) throw new InvalidArgumentException('Invalid monetary amount.');
+    $fraction = str_pad($parts[2] ?? '', 3, '0');
+    $minor = $whole * 100 + (int)substr($fraction, 0, 2) + ((int)$fraction[2] >= 5 ? 1 : 0);
+    if ($minor > 100000000000) throw new InvalidArgumentException('Invalid monetary amount.');
+    return $minor;
 }
 
 /** Normalize intent before opening the sale transaction; price and cost remain server-owned. */

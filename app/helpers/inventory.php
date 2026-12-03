@@ -1,6 +1,47 @@
 <?php
 declare(strict_types=1);
 
+function inventory_reserved_quantity(PDO $pdo, int $stockId, string $type, int $locationId = 0, ?string $businessDate = null, ?int $excludeOrderId = null): int {
+    if ($stockId <= 0 || !in_array($type, ['factory','branch','van'], true)) throw new InvalidArgumentException('Invalid inventory reservation lookup.');
+    static $schemaReady = null;
+    if ($schemaReady === null) {
+        $st = $pdo->query("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('online_orders','online_order_items')");
+        $schemaReady = (int)$st->fetchColumn() === 2;
+    }
+    if (!$schemaReady) return 0;
+
+    $locationSql = $type === 'factory' ? 'oi.stock_location_id IS NULL' : 'oi.stock_location_id=?';
+    $params = [$stockId, $type];
+    if ($type !== 'factory') $params[] = $locationId;
+    $dateSql = '';
+    if ($type === 'van') {
+        $dateSql = ' AND oi.stock_business_date=?';
+        $params[] = $businessDate ?: date('Y-m-d');
+    }
+    $excludeSql = '';
+    if ($excludeOrderId !== null) {
+        $excludeSql = ' AND o.id<>?';
+        $params[] = $excludeOrderId;
+    }
+    $sql = "SELECT COALESCE(SUM(oi.quantity),0)
+            FROM online_order_items oi
+            JOIN online_orders o ON o.id=oi.order_id
+            WHERE oi.stock_id=? AND oi.stock_location_type=? AND {$locationSql}{$dateSql}
+              AND ((o.status='pending_payment' AND o.expires_at>NOW())
+                   OR o.status IN ('payment_review','paid','preparing','ready')){$excludeSql}";
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return (int)$stmt->fetchColumn();
+}
+
+function inventory_assert_available_after_change(PDO $pdo, string $type, int $locationId, int $stockId, int $newQuantity, ?string $businessDate = null, ?int $excludeOrderId = null): void {
+    if ($newQuantity < 0) throw new RuntimeException('Stock cannot become negative.');
+    $reserved = inventory_reserved_quantity($pdo, $stockId, $type, $locationId, $businessDate, $excludeOrderId);
+    if ($newQuantity < $reserved) {
+        throw new RuntimeException('This change would reduce physical stock below ' . $reserved . ' units reserved for online orders.');
+    }
+}
+
 function inventory_supports_location_columns(PDO $pdo): bool {
     static $cache = null;
     if ($cache !== null) return $cache;
@@ -77,6 +118,10 @@ function lock_location_stock(PDO $pdo, string $type, int $locationId, int $stock
 
 function add_location_stock(PDO $pdo, string $type, int $locationId, int $stockId, int $delta, ?string $businessDate = null): int {
     validate_inventory_location($pdo, $type, $locationId);
+    if ($delta < 0) {
+        $current = lock_location_stock($pdo, $type, $locationId, $stockId, $businessDate);
+        inventory_assert_available_after_change($pdo, $type, $locationId, $stockId, $current + $delta, $businessDate);
+    }
     if ($type === 'factory') {
         $stmt = $pdo->prepare('UPDATE stock SET current_stock=current_stock+?, updated_at=NOW() WHERE id=? AND current_stock + ? >= 0');
         $stmt->execute([$delta, $stockId, $delta]);
@@ -119,6 +164,7 @@ function add_location_stock(PDO $pdo, string $type, int $locationId, int $stockI
 function set_location_stock(PDO $pdo, string $type, int $locationId, int $stockId, int $qty, ?string $businessDate = null): void {
     if ($qty < 0) throw new RuntimeException('Counted quantity cannot be negative.');
     validate_inventory_location($pdo, $type, $locationId);
+    inventory_assert_available_after_change($pdo, $type, $locationId, $stockId, $qty, $businessDate);
     if ($type === 'factory') {
         $pdo->prepare('UPDATE stock SET current_stock=?, updated_at=NOW() WHERE id=?')->execute([$qty, $stockId]);
         return;

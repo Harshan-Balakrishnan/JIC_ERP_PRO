@@ -103,13 +103,19 @@ function lock_location_stock(PDO $pdo, string $type, int $locationId, int $stock
         $businessDate = $businessDate ?: date('Y-m-d');
         $pdo->prepare("INSERT INTO {$table} ({$idCol}, stock_id, quantity, business_date) VALUES (?,?,0,?) ON DUPLICATE KEY UPDATE quantity=quantity")
             ->execute([$locationId, $stockId, $businessDate]);
-        $stmt = $pdo->prepare("SELECT quantity FROM {$table} WHERE {$idCol}=? AND stock_id=? AND business_date=? FOR UPDATE");
+        $stmt = $pdo->prepare("SELECT quantity,deleted_at FROM {$table} WHERE {$idCol}=? AND stock_id=? AND business_date=? FOR UPDATE");
         $stmt->execute([$locationId, $stockId, $businessDate]);
+        $row = $stmt->fetch();
+        if (!$row || $row['deleted_at'] !== null) throw new RuntimeException('Van inventory balance is not active.');
+        return (int)$row['quantity'];
     } else {
         $pdo->prepare("INSERT INTO {$table} ({$idCol}, stock_id, quantity) VALUES (?,?,0) ON DUPLICATE KEY UPDATE quantity=quantity")
             ->execute([$locationId, $stockId]);
-        $stmt = $pdo->prepare("SELECT quantity FROM {$table} WHERE {$idCol}=? AND stock_id=? FOR UPDATE");
+        $stmt = $pdo->prepare("SELECT quantity,deleted_at FROM {$table} WHERE {$idCol}=? AND stock_id=? FOR UPDATE");
         $stmt->execute([$locationId, $stockId]);
+        $row = $stmt->fetch();
+        if (!$row || $row['deleted_at'] !== null) throw new RuntimeException('Branch inventory balance is not active.');
+        return (int)$row['quantity'];
     }
     return (int)$stmt->fetchColumn();
 }
@@ -140,19 +146,25 @@ function add_location_stock(PDO $pdo, string $type, int $locationId, int $stockI
         $businessDate = $businessDate ?: date('Y-m-d');
         $pdo->prepare("INSERT INTO {$table} ({$idCol}, stock_id, quantity, business_date) VALUES (?,?,0,?) ON DUPLICATE KEY UPDATE quantity=quantity")
             ->execute([$locationId, $stockId, $businessDate]);
-        $upd = $pdo->prepare("UPDATE {$table} SET quantity=quantity+? WHERE {$idCol}=? AND stock_id=? AND business_date=? AND quantity + ? >= 0");
+        $upd = $pdo->prepare("UPDATE {$table} SET quantity=quantity+? WHERE {$idCol}=? AND stock_id=? AND business_date=? AND deleted_at IS NULL AND quantity + ? >= 0");
         $upd->execute([$delta, $locationId, $stockId, $businessDate, $delta]);
-        if ($upd->rowCount() === 0 && $delta < 0) throw new RuntimeException('Insufficient van stock.');
-        $stmt = $pdo->prepare("SELECT quantity FROM {$table} WHERE {$idCol}=? AND stock_id=? AND business_date=?");
+        $stmt = $pdo->prepare("SELECT quantity FROM {$table} WHERE {$idCol}=? AND stock_id=? AND business_date=? AND deleted_at IS NULL");
         $stmt->execute([$locationId, $stockId, $businessDate]);
+        $current = $stmt->fetchColumn();
+        if ($current === false) throw new RuntimeException('Van inventory balance is not active.');
+        if ($delta < 0 && (int)$current < 0) throw new RuntimeException('Insufficient van stock.');
+        return (int)$current;
     } else {
         $pdo->prepare("INSERT INTO {$table} ({$idCol}, stock_id, quantity) VALUES (?,?,0) ON DUPLICATE KEY UPDATE quantity=quantity")
             ->execute([$locationId, $stockId]);
-        $upd = $pdo->prepare("UPDATE {$table} SET quantity=quantity+? WHERE {$idCol}=? AND stock_id=? AND quantity + ? >= 0");
+        $upd = $pdo->prepare("UPDATE {$table} SET quantity=quantity+? WHERE {$idCol}=? AND stock_id=? AND deleted_at IS NULL AND quantity + ? >= 0");
         $upd->execute([$delta, $locationId, $stockId, $delta]);
-        if ($upd->rowCount() === 0 && $delta < 0) throw new RuntimeException('Insufficient branch stock.');
-        $stmt = $pdo->prepare("SELECT quantity FROM {$table} WHERE {$idCol}=? AND stock_id=?");
+        $stmt = $pdo->prepare("SELECT quantity FROM {$table} WHERE {$idCol}=? AND stock_id=? AND deleted_at IS NULL");
         $stmt->execute([$locationId, $stockId]);
+        $current = $stmt->fetchColumn();
+        if ($current === false) throw new RuntimeException('Branch inventory balance is not active.');
+        if ($delta < 0 && (int)$current < 0) throw new RuntimeException('Insufficient branch stock.');
+        return (int)$current;
     }
     $balance = (int)$stmt->fetchColumn();
     if ($balance < 0) throw new RuntimeException(ucfirst($type) . ' stock cannot become negative.');
@@ -168,14 +180,21 @@ function set_location_stock(PDO $pdo, string $type, int $locationId, int $stockI
         return;
     }
     [$table, $idCol] = inventory_location_table($type);
+    // Ensure the row is active and locked before setting an absolute count.
+    lock_location_stock($pdo, $type, $locationId, $stockId, $businessDate);
     if ($type === 'van') {
         $businessDate = $businessDate ?: date('Y-m-d');
-        $pdo->prepare("INSERT INTO {$table} ({$idCol}, stock_id, quantity, business_date) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE quantity=VALUES(quantity)")
-            ->execute([$locationId, $stockId, $qty, $businessDate]);
+        $stmt = $pdo->prepare("UPDATE {$table} SET quantity=? WHERE {$idCol}=? AND stock_id=? AND business_date=? AND deleted_at IS NULL");
+        $stmt->execute([$qty, $locationId, $stockId, $businessDate]);
+        $check = $pdo->prepare("SELECT quantity FROM {$table} WHERE {$idCol}=? AND stock_id=? AND business_date=? AND deleted_at IS NULL");
+        $check->execute([$locationId, $stockId, $businessDate]);
     } else {
-        $pdo->prepare("INSERT INTO {$table} ({$idCol}, stock_id, quantity) VALUES (?,?,?) ON DUPLICATE KEY UPDATE quantity=VALUES(quantity)")
-            ->execute([$locationId, $stockId, $qty]);
+        $stmt = $pdo->prepare("UPDATE {$table} SET quantity=? WHERE {$idCol}=? AND stock_id=? AND deleted_at IS NULL");
+        $stmt->execute([$qty, $locationId, $stockId]);
+        $check = $pdo->prepare("SELECT quantity FROM {$table} WHERE {$idCol}=? AND stock_id=? AND deleted_at IS NULL");
+        $check->execute([$locationId, $stockId]);
     }
+    if ($check->fetchColumn() === false) throw new RuntimeException('Inventory balance is not active.');
 }
 
 function branch_inventory_quantity_or_null(PDO $pdo, int $branchId, int $stockId): ?int {

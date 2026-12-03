@@ -14,8 +14,7 @@ $channel = require_public_order_channel();
 
 try {
     $identity = require_public_order_identity($channel);
-    $payload = request_json();
-    if (!$payload) json_response(['status' => 'error', 'message' => 'A valid JSON order request is required.'], 400);
+    $payload = public_api_json_body(65536);
     $intent = online_order_normalize_intent($payload);
     $mapping = read_private_catalogue_json(env_value('JIC_PUBLIC_CATALOGUE_MAPPING_FILE', '') ?? '');
     $bindings = read_private_catalogue_json(env_value('JIC_PUBLIC_ORDER_BINDINGS_FILE', '') ?? '');

@@ -79,7 +79,7 @@ order_rejects(static function () use ($bindings): void {
     online_order_validate_bindings($bad);
 }, 'unexpected binding fields');
 order_rejects(static function () use ($intent, $mapping, $bindings): void {
-    $badMapping = $mapping;
+    $badMapping = array_slice($mapping, 0, 2);
     $badMapping[0]['sourceType'] = 'factory';
     $badMapping[0]['sourceId'] = 0;
     online_order_resolve_items('website', $intent, $badMapping, $bindings);

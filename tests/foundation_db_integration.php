@@ -30,7 +30,7 @@ $pdo->beginTransaction();check_db(pos_request_claim($pdo,1,$other,$digest)===nul
 $pdo->exec('CREATE TEMPORARY TABLE stock (id INT PRIMARY KEY, product_name VARCHAR(180), price DECIMAL(12,2), status VARCHAR(20), current_stock INT, reorder_level INT, deleted_at DATETIME NULL)');
 $pdo->exec('CREATE TEMPORARY TABLE branches (id INT PRIMARY KEY, deleted_at DATETIME NULL)');
 $pdo->exec('CREATE TEMPORARY TABLE vans (id INT PRIMARY KEY, deleted_at DATETIME NULL)');
-$pdo->exec('CREATE TEMPORARY TABLE branch_inventory (branch_id INT, stock_id INT, quantity INT, reorder_level INT, deleted_at DATETIME NULL)');
+$pdo->exec('CREATE TEMPORARY TABLE branch_inventory (branch_id INT, stock_id INT, quantity INT, reorder_level INT, deleted_at DATETIME NULL, UNIQUE KEY uq_test_branch_stock (branch_id,stock_id))');
 $pdo->exec('CREATE TEMPORARY TABLE van_inventory (van_id INT, stock_id INT, quantity INT, business_date DATE, deleted_at DATETIME NULL)');
 $pdo->exec("INSERT INTO stock VALUES (1,'Test cup',125.25,'active',100,5,NULL)");
 $pdo->exec('INSERT INTO branches VALUES (2,NULL)');

@@ -357,11 +357,18 @@ function online_order_fulfil(PDO $pdo, int $orderId, int $staffId): array {
         if (!$branchStmt->fetchColumn()) throw new RuntimeException('Collection branch is no longer active.');
 
         $cogsMinor = 0;
+        $subtotalCheck = 0;
         foreach ($items as $item) {
+            if (($item['stock_location_type'] ?? '') !== 'branch' ||
+                (int)($item['stock_location_id'] ?? 0) !== $branchId ||
+                (int)$item['quantity'] <= 0 ||
+                (int)$item['unit_price_minor'] * (int)$item['quantity'] !== (int)$item['line_total_minor']) {
+                throw new RuntimeException('Order line integrity check failed; owner reconciliation is required.');
+            }
             $stockStmt = $pdo->prepare('SELECT id,product_name,status FROM stock WHERE id=? AND deleted_at IS NULL FOR UPDATE');
             $stockStmt->execute([(int)$item['stock_id']]);
             $stock = $stockStmt->fetch();
-            if (!$stock) throw new RuntimeException('An ordered stock item no longer exists.');
+            if (!$stock || $stock['status'] !== 'active') throw new RuntimeException('An ordered stock item is no longer active; owner reconciliation is required.');
             $inventoryStmt = $pdo->prepare('SELECT quantity FROM branch_inventory WHERE branch_id=? AND stock_id=? AND deleted_at IS NULL FOR UPDATE');
             $inventoryStmt->execute([$branchId, (int)$item['stock_id']]);
             $inventory = $inventoryStmt->fetch();
@@ -369,7 +376,12 @@ function online_order_fulfil(PDO $pdo, int $orderId, int $staffId): array {
             $onHand = (int)$inventory['quantity'];
             $held = inventory_reserved_quantity($pdo, (int)$item['stock_id'], 'branch', $branchId);
             if ($onHand < $held) throw new RuntimeException('Reserved inventory is below physical stock; owner reconciliation is required.');
+            $subtotalCheck += (int)$item['line_total_minor'];
             $cogsMinor += (int)$item['unit_cost_minor'] * (int)$item['quantity'];
+        }
+        if ($subtotalCheck !== (int)$order['subtotal_minor'] ||
+            (int)$order['total_minor'] !== (int)$order['subtotal_minor']) {
+            throw new RuntimeException('Order financial snapshot does not balance; owner reconciliation is required.');
         }
 
         if (!accounting_table_exists($pdo, 'journal_entries')) {

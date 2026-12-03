@@ -163,7 +163,7 @@ function online_order_snapshot(array $row, bool $includeFinancials = true): arra
         'status' => (string)$row['status'],
         'fulfilmentType' => (string)$row['fulfilment_type'],
         'createdAt' => (string)$row['created_at'],
-        'expiresAt' => (string)$row['expires_at'],
+        'expiresAt' => (new DateTimeImmutable((string)$row['expires_at'], new DateTimeZone('UTC')))->format('Y-m-d\\TH:i:s\\Z'),
     ];
     if ($includeFinancials) {
         $result['currency'] = (string)$row['currency'];

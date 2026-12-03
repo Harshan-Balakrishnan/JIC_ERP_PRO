@@ -16,6 +16,8 @@ jobs:
       - run: php tests/pos_idempotency_unit.php
       - run: php tests/catalogue_export_unit.php
       - run: php tests/public_catalogue_unit.php
+      - run: php tests/online_order_unit.php
+      - run: php tests/firebase_identity_unit.php
       - run: node --check public/assets/js/pos.js
       - run: node --check public/assets/js/owner_dashboard.js
       - run: node --test tests/owner-radar.test.cjs

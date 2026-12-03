@@ -132,8 +132,8 @@ function firebase_verify_identity_token(string $token, array $allowedProjects, ?
         throw new RuntimeException('Customer identity issuer is not allowed.');
     }
     $uid = $claims['sub'] ?? null;
-    if (!is_string($uid) || $uid === '' || strlen($uid) > 128 ||
-        !preg_match('/^[A-Za-z0-9:_-]+$/D', $uid)) {
+    if (!is_string($uid) || trim($uid) === '' || strlen($uid) > 128 ||
+        preg_match('/[\\x00-\\x1F\\x7F]/', $uid)) {
         throw new RuntimeException('Customer identity subject is invalid.');
     }
 

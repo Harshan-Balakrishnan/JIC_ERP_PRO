@@ -49,6 +49,7 @@ function firebase_public_certificates(): array {
     if (!is_dir($cacheDir) && !@mkdir($cacheDir, 0700, true) && !is_dir($cacheDir)) {
         throw new RuntimeException('Firebase certificate cache is unavailable.');
     }
+    if (is_link($cachePath)) throw new RuntimeException('Firebase certificate cache cannot be a symbolic link.');
     $realDir = realpath($cacheDir);
     if ($realDir === false || ($publicRoot !== false && ($realDir === $publicRoot || str_starts_with($realDir, $publicRoot . DIRECTORY_SEPARATOR)))) {
         throw new RuntimeException('Firebase certificate cache must be outside the public web root.');
@@ -143,7 +144,8 @@ function firebase_verify_identity_token(string $token, array $allowedProjects, ?
         }
     }
     if ($claims['iat'] > $now + 60 || $claims['auth_time'] > $now + 60 ||
-        $claims['exp'] <= $now || $claims['exp'] <= $claims['iat'] ||
+        $claims['auth_time'] > $claims['iat'] || $claims['exp'] <= $now ||
+        $claims['exp'] <= $claims['iat'] || $claims['exp'] - $claims['iat'] > 3600 ||
         (isset($claims['nbf']) && (!is_int($claims['nbf']) || $claims['nbf'] > $now + 60))) {
         throw new RuntimeException('Customer identity token has expired or is not yet valid.');
     }

@@ -58,15 +58,20 @@ try {
     $stmt->execute([$stockId]); $product = $stmt->fetch();
     if (!$product) throw new RuntimeException('Product not found');
 
-    $branchQty = branch_inventory_quantity_or_null($pdo, $branchId, $stockId);
-    $stockSource = $branchQty === null ? 'factory' : 'branch';
-    $availableQty = $branchQty === null ? (int)$product['current_stock'] : $branchQty;
-    if ($availableQty < $qty) throw new RuntimeException($product['product_name'].' has insufficient stock');
+    // The cashier's assigned branch is authoritative. Missing branch stock is zero,
+    // never a reason to silently consume factory stock.
+    $stockSource = branch_location_type($pdo, $branchId);
+    $stockLocationId = $stockSource === 'factory' ? 0 : $branchId;
+    $availableQty = lock_location_stock($pdo, $stockSource, $stockLocationId, $stockId);
+    $heldQty = inventory_reserved_quantity($pdo, $stockId, $stockSource, $stockLocationId);
+    if ($availableQty - $heldQty < $qty) {
+        throw new RuntimeException($product['product_name'].' has insufficient unreserved stock at this location');
+    }
 
     $lineTotal = round((float)$product['price'] * $qty, 2);
     $lineCogs = round((float)$product['cost_price'] * $qty, 2);
     $subtotal += $lineTotal; $totalCogs += $lineCogs;
-    $validated[] = ['product'=>$product, 'qty'=>$qty, 'line_total'=>$lineTotal, 'line_cogs'=>$lineCogs, 'source'=>$stockSource, 'available'=>$availableQty];
+    $validated[] = ['product'=>$product, 'qty'=>$qty, 'line_total'=>$lineTotal, 'line_cogs'=>$lineCogs, 'source'=>$stockSource, 'source_id'=>$stockLocationId, 'available'=>$availableQty];
   }
   if ($discount < 0 || $discount > $subtotal) throw new RuntimeException('Invalid discount amount');
   $total = round($subtotal - $discount, 2);
@@ -80,18 +85,14 @@ try {
   $stmt->execute([$invoiceNo, $branchId, $customerId, (int)$user['id'], $shiftId, $subtotal, $discount, $total, $paid, $outstanding, $paymentMethod, $status]);
   $saleId = (int)$pdo->lastInsertId();
 
-  $itemStmt = $pdo->prepare('INSERT INTO sale_items (sale_id, stock_id, product_name, qty, unit_price, cost_price, line_total) VALUES (?,?,?,?,?,?,?)');
+  $itemStmt = $pdo->prepare('INSERT INTO sale_items (sale_id, stock_id, product_name, qty, unit_price, cost_price, line_total, stock_location_type, stock_location_id) VALUES (?,?,?,?,?,?,?,?,?)');
   foreach ($validated as $row) {
     $p = $row['product']; $qty = $row['qty'];
-    $itemStmt->execute([$saleId, $p['id'], $p['product_name'], $qty, $p['price'], $p['cost_price'], $row['line_total']]);
-    if ($row['source'] === 'branch') {
-        $after = add_location_stock($pdo, 'branch', $branchId, (int)$p['id'], -$qty);
-    } else {
-        $after = add_location_stock($pdo, 'factory', 0, (int)$p['id'], -$qty);
-    }
+    $itemStmt->execute([$saleId, $p['id'], $p['product_name'], $qty, $p['price'], $p['cost_price'], $row['line_total'], $row['source'], $row['source'] === 'factory' ? null : $row['source_id']]);
+    $after = add_location_stock($pdo, $row['source'], (int)$row['source_id'], (int)$p['id'], -$qty);
     $pdo->prepare('UPDATE stock SET sold_qty=sold_qty+? WHERE id=?')->execute([$qty, $p['id']]);
     insert_stock_movement($pdo, [
-        'stock_id'=>$p['id'], 'branch_id'=>$branchId, 'location_type'=>$row['source'] === 'branch' ? 'branch' : 'factory', 'location_id'=>$row['source'] === 'branch' ? $branchId : null,
+        'stock_id'=>$p['id'], 'branch_id'=>$row['source'] === 'branch' ? $row['source_id'] : null, 'location_type'=>$row['source'], 'location_id'=>$row['source'] === 'factory' ? null : $row['source_id'],
         'movement_type'=>'sale', 'qty_change'=>-$qty, 'balance_after'=>$after, 'reference_type'=>'sale', 'reference_id'=>$saleId, 'note'=>'POS sale '.$invoiceNo, 'created_by'=>$user['id']
     ]);
   }

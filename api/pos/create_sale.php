@@ -30,6 +30,10 @@ $tendered = $intent['tendered_minor'] / 100;
 $customerId = $intent['customer_id'];
 $paymentMethod = $intent['payment_method'];
 $cashierId = (int)$user['id'];
+$branchId = (int)($user['branch_id'] ?? 0);
+if ($branchId <= 0) {
+    json_response(['status'=>'error','message'=>'Your cashier account must be assigned to a branch before creating a sale.'], 403);
+}
 
 try {
   $pdo->beginTransaction();
@@ -39,7 +43,6 @@ try {
       json_response($prior + ['duplicate'=>true]);
   }
   $subtotal = 0.0; $validated = []; $totalCogs = 0.0;
-  $branchId = (int)($user['branch_id'] ?? 2); if ($branchId <= 0) $branchId = 2;
   $activeShift = active_shift_for_user($pdo, (int)$user['id'], $branchId);
   $shiftId = $activeShift ? (int)$activeShift['id'] : null;
 

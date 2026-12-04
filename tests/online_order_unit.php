@@ -55,6 +55,17 @@ order_rejects(static function () use ($payload): void {
     $bad = $payload; $bad['items'][0]['quantity'] = 0;
     online_order_normalize_intent($bad);
 }, 'zero quantity');
+foreach ([true, false, '2', 1.0, 1.5, null] as $invalidQuantity) {
+    order_rejects(static function () use ($payload, $invalidQuantity): void {
+        $bad = $payload; $bad['items'][0]['quantity'] = $invalidQuantity;
+        online_order_normalize_intent($bad);
+    }, 'quantity must be a JSON integer');
+}
+order_rejects(static function () use ($payload): void {
+    $bad = $payload; $bad['items'][0]['quantity'] = 101;
+    online_order_normalize_intent($bad);
+}, 'quantity cannot exceed the per-product limit');
+
 order_rejects(static function () use ($payload): void {
     $bad = $payload; $bad['items'][0]['price'] = 1;
     online_order_normalize_intent($bad);

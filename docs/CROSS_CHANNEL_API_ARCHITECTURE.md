@@ -115,7 +115,7 @@ The earlier Phase 4 synthetic reservation engine remains CI-only and uses TEST-*
 
 ## Validation and release gates
 
-The ERP workflow lints PHP and runs catalogue, POS idempotency, public catalogue, online-order input validation, Firebase JWT, synthetic stock-hold/reservation tests, and a separate synthetic MySQL integration suite for the actual online-order helper (idempotency replay, oversell prevention, exact bank-credit verification/replay, reference reuse rejection, expiry release, customer UID isolation and two-process reservation concurrency). The integration suite creates and drops only the dedicated jic_online_orders_ci test database.
+The ERP workflow lints PHP and runs catalogue, POS idempotency, public catalogue, online-order input validation, Firebase JWT, synthetic stock-hold/reservation tests, and a separate synthetic MySQL integration suite for the actual online-order helper (idempotency replay, oversell prevention, exact bank-credit verification/replay, reference reuse rejection, expiry release, customer UID isolation, held-stock adjustment blocking, missing/partial-schema fail-closed behaviour and two-process reservation concurrency). The integration suite creates and drops only the dedicated jic_online_orders_ci test database.
 
 Before any production enablement:
 

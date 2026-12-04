@@ -1,0 +1,9 @@
+[
+  {
+    "sku": "TEST-CUP",
+    "locationId": "TEST-VAN",
+    "stockId": 1,
+    "sourceType": "van",
+    "sourceId": 2
+  }
+]

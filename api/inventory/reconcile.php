@@ -29,6 +29,7 @@ try {
     $recStmt->execute([$recNo, $locationType, $locationType === 'factory' ? null : $locationId, substr($notes,0,255), (int)$user['id'], (int)$user['id']]);
     $recId = (int)$pdo->lastInsertId();
     $lineStmt = $pdo->prepare('INSERT INTO inventory_reconciliation_items (reconciliation_id, stock_id, system_qty, counted_qty, variance_qty, reason) VALUES (?,?,?,?,?,?)');
+    usort($items, static fn(array $a, array $b): int => (int)($a['stock_id'] ?? 0) <=> (int)($b['stock_id'] ?? 0));
     foreach ($items as $row) {
         $stockId = (int)($row['stock_id'] ?? 0);
         $counted = (int)($row['counted_qty'] ?? -1);

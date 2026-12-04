@@ -28,6 +28,8 @@ try {
     if (!$sale || !in_array($sale['sale_status'], ['completed','returned'], true)) throw new RuntimeException('Sale cannot be returned.');
 
     $refundTotal = 0.0; $cogs = 0.0;
+    // Stable input order reduces deadlocks when concurrent returns contain multiple lines.
+    usort($returnItems, static fn(array $a, array $b): int => (int)($a['sale_item_id'] ?? 0) <=> (int)($b['sale_item_id'] ?? 0));
     foreach ($returnItems as $r) {
         $itemId = (int)($r['sale_item_id'] ?? 0);
         $qty = (int)($r['qty'] ?? 0);
@@ -40,18 +42,22 @@ try {
         if ($qty > $remaining) throw new RuntimeException('Return quantity exceeds sold quantity.');
 
         $stockId = (int)$item['stock_id'];
-        $branchQty = branch_inventory_quantity_or_null($pdo, (int)$sale['branch_id'], $stockId);
-        if ($branchQty === null) {
-            $after = add_location_stock($pdo, 'factory', 0, $stockId, $qty);
-            $locationType = 'factory'; $locationId = null;
-        } else {
-            $after = add_location_stock($pdo, 'branch', (int)$sale['branch_id'], $stockId, $qty);
-            $locationType = 'branch'; $locationId = (int)$sale['branch_id'];
+        $locationType = (string)($item['stock_location_type'] ?? '');
+        $locationId = $item['stock_location_id'] !== null ? (int)$item['stock_location_id'] : 0;
+        if (!in_array($locationType, ['factory','branch','van'], true) ||
+            ($locationType !== 'factory' && $locationId <= 0)) {
+            throw new RuntimeException('This historical sale has no reliable stock-source snapshot. Owner reconciliation is required before returning stock.');
         }
+        // Preserve the common stock-row -> location-row lock order used by POS
+        // sales and online reservations.
+        $stockLock = $pdo->prepare('SELECT id FROM stock WHERE id=? AND deleted_at IS NULL FOR UPDATE');
+        $stockLock->execute([$stockId]);
+        if (!$stockLock->fetchColumn()) throw new RuntimeException('Historical sale product no longer exists; owner reconciliation is required.');
+        $after = add_location_stock($pdo, $locationType, $locationId, $stockId, $qty);
         $pdo->prepare('UPDATE stock SET sold_qty=GREATEST(sold_qty-?,0) WHERE id=?')->execute([$qty, $stockId]);
         $pdo->prepare('UPDATE sale_items SET returned_qty=returned_qty+? WHERE id=?')->execute([$qty, $itemId]);
         insert_stock_movement($pdo, [
-            'stock_id'=>$stockId,'branch_id'=>(int)$sale['branch_id'],'location_type'=>$locationType,'location_id'=>$locationId,
+            'stock_id'=>$stockId,'branch_id'=>$locationType==='branch'?$locationId:null,'location_type'=>$locationType,'location_id'=>$locationType==='factory'?null:$locationId,
             'movement_type'=>'stock_in','qty_change'=>$qty,'balance_after'=>$after,'reference_type'=>'sale_return','reference_id'=>$saleId,
             'note'=>'Returned stock: '.substr($reason,0,180),'created_by'=>(int)$user['id']
         ]);

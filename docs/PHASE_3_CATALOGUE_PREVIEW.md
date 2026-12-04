@@ -1,0 +1,5 @@
+# ERP integration: preview release gate
+
+The existing staging-only PHP exporter emits the authoritative catalogue v1 projection. The new local Node verifier binds each website/app document ID to an explicitly approved SKU/location and validates exact LKR minor units and expiry. It never changes stock, creates an order, publishes a price or requests money. Optional indicative basket mode tests arithmetic only. Run `node tools/validate-publication.cjs projection.json approved-bindings.json` after exporting from an approved restored database. Add `website basket.json` to check a synthetic basket. See the contract for the Firebase emulator-only publisher, staging flags and limits.
+
+Do not publish real business data or activate live ordering until the owner confirms the actual ERP deployment, source inventory locations, Firebase project arrangement and approves the single ERP reservation/payment reconciliation service. Existing branch work does not replace production databases or execute migrations.

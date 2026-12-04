@@ -1,0 +1,11 @@
+# Local deployment configuration and business data
+.env
+.env.local
+/vendor/
+/storage/uploads/
+/storage/logs/
+/storage/backups/
+*.sql.gz
+*.log
+/android_wrapper_source/.gradle/
+/android_wrapper_source/app/build/

@@ -29,7 +29,24 @@ if ($sourceType === $destType && $sourceId === $destId) json_response(['status'=
 
 try {
     $pdo->beginTransaction();
-    $sourceBalance = lock_location_stock($pdo, $sourceType, $sourceId, $stockId, $businessDate);
+    // All stock movement paths lock the product row before location balances.
+    // This matches POS/online-order lock order and avoids stock/location lock inversion.
+    $stockLock = $pdo->prepare('SELECT id FROM stock WHERE id=? AND deleted_at IS NULL FOR UPDATE');
+    $stockLock->execute([$stockId]);
+    if (!$stockLock->fetchColumn()) throw new RuntimeException('Product not found.');
+
+    // Lock both physical locations in a stable order to reduce transfer deadlocks.
+    $lockTargets = [
+        ['type' => $sourceType, 'id' => $sourceId],
+        ['type' => $destType, 'id' => $destId],
+    ];
+    usort($lockTargets, static fn(array $a, array $b): int => [$a['type'], $a['id']] <=> [$b['type'], $b['id']]);
+    $lockedBalances = [];
+    foreach ($lockTargets as $target) {
+        $key = $target['type'] . ':' . $target['id'];
+        $lockedBalances[$key] = lock_location_stock($pdo, $target['type'], $target['id'], $stockId, $businessDate);
+    }
+    $sourceBalance = $lockedBalances[$sourceType . ':' . $sourceId];
     if ($sourceBalance < $qty) throw new RuntimeException('Insufficient stock at source location.');
     $afterSource = add_location_stock($pdo, $sourceType, $sourceId, $stockId, -$qty, $businessDate);
     $afterDest = add_location_stock($pdo, $destType, $destId, $stockId, $qty, $businessDate);

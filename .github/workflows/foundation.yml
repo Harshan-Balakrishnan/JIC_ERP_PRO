@@ -1,0 +1,47 @@
+name: ERP Foundation Checks
+on:
+  pull_request:
+  push:
+    branches: [main, 'feature/jic-phase-1-foundation']
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: php -v
+      - run: find app api public tests tools -name '*.php' -print0 | xargs -0 -n 1 php -l
+      - run: php tests/pos_idempotency_unit.php
+      - run: php tests/catalogue_export_unit.php
+      - run: php tests/public_catalogue_unit.php
+      - run: php tests/firebase_identity_unit.php
+      - run: php tests/online_order_unit.php
+      - run: php tests/online_order_unit.php
+      - run: php tests/firebase_identity_unit.php
+      - run: node --check public/assets/js/pos.js
+      - run: node --check public/assets/js/owner_dashboard.js
+      - run: node --check public/assets/js/online_orders.js
+      - run: node --test tests/owner-radar.test.cjs
+      - run: node --test contracts/catalogue-v1.test.cjs contracts/publication-v1.test.cjs
+
+  db:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: jic_ci_only
+          MYSQL_DATABASE: jic_phase2_ci
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h localhost" --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      JIC_SYNTHETIC_CI_DB: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: php tests/foundation_db_integration.php
+      - run: php tests/reservation_preview_integration.php
+      - run: php tests/online_order_integration.php

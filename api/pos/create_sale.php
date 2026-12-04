@@ -11,24 +11,38 @@ require_once __DIR__ . '/../../app/helpers/control_monitoring.php';
 require_once __DIR__ . '/../../app/helpers/alerts.php';
 require_once __DIR__ . '/../../app/helpers/session.php';
 require_once __DIR__ . '/../../app/helpers/response.php';
+require_once __DIR__ . '/../../app/helpers/pos_idempotency.php';
 
 require_method('POST');
 $user = require_permission($pdo, 'pos.create_sale');
 verify_csrf();
-$payload = request_payload();
-$items = $payload['items'] ?? [];
-$discount = (float)($payload['discount_amount'] ?? 0);
-$tendered = (float)($payload['paid_amount'] ?? 0);
-$customerId = (int)($payload['customer_id'] ?? 0);
-$paymentMethod = $payload['payment_method'] ?? 'cash';
-$allowedPayment = ['cash','card','online','credit','mixed'];
-if (!$items || !is_array($items)) json_response(['status'=>'error','message'=>'No sale items selected'], 422);
-if (!in_array($paymentMethod, $allowedPayment, true)) $paymentMethod = 'cash';
+try {
+    $normalized = pos_normalize_intent(request_payload());
+} catch (InvalidArgumentException $e) {
+    json_response(['status'=>'error','message'=>$e->getMessage(),'definitive'=>true], 422);
+}
+$requestKey = $normalized['request_id'];
+$requestHash = $normalized['fingerprint'];
+$intent = $normalized['intent'];
+$items = $intent['items'];
+$discount = $intent['discount_minor'] / 100;
+$tendered = $intent['tendered_minor'] / 100;
+$customerId = $intent['customer_id'];
+$paymentMethod = $intent['payment_method'];
+$cashierId = (int)$user['id'];
+$branchId = (int)($user['branch_id'] ?? 0);
+if ($branchId <= 0) {
+    json_response(['status'=>'error','message'=>'Your cashier account must be assigned to a branch before creating a sale.'], 403);
+}
 
 try {
   $pdo->beginTransaction();
+  $prior = pos_request_claim($pdo, $cashierId, $requestKey, $requestHash);
+  if ($prior !== null) {
+      $pdo->commit();
+      json_response($prior + ['duplicate'=>true]);
+  }
   $subtotal = 0.0; $validated = []; $totalCogs = 0.0;
-  $branchId = (int)($user['branch_id'] ?? 2); if ($branchId <= 0) $branchId = 2;
   $activeShift = active_shift_for_user($pdo, (int)$user['id'], $branchId);
   $shiftId = $activeShift ? (int)$activeShift['id'] : null;
 
@@ -47,15 +61,20 @@ try {
     $stmt->execute([$stockId]); $product = $stmt->fetch();
     if (!$product) throw new RuntimeException('Product not found');
 
-    $branchQty = branch_inventory_quantity_or_null($pdo, $branchId, $stockId);
-    $stockSource = $branchQty === null ? 'factory' : 'branch';
-    $availableQty = $branchQty === null ? (int)$product['current_stock'] : $branchQty;
-    if ($availableQty < $qty) throw new RuntimeException($product['product_name'].' has insufficient stock');
+    // The cashier's assigned branch is authoritative. Missing branch stock is zero,
+    // never a reason to silently consume factory stock.
+    $stockSource = branch_location_type($pdo, $branchId);
+    $stockLocationId = $stockSource === 'factory' ? 0 : $branchId;
+    $availableQty = lock_location_stock($pdo, $stockSource, $stockLocationId, $stockId);
+    $heldQty = inventory_reserved_quantity($pdo, $stockId, $stockSource, $stockLocationId);
+    if ($availableQty - $heldQty < $qty) {
+        throw new RuntimeException($product['product_name'].' has insufficient unreserved stock at this location');
+    }
 
     $lineTotal = round((float)$product['price'] * $qty, 2);
     $lineCogs = round((float)$product['cost_price'] * $qty, 2);
     $subtotal += $lineTotal; $totalCogs += $lineCogs;
-    $validated[] = ['product'=>$product, 'qty'=>$qty, 'line_total'=>$lineTotal, 'line_cogs'=>$lineCogs, 'source'=>$stockSource, 'available'=>$availableQty];
+    $validated[] = ['product'=>$product, 'qty'=>$qty, 'line_total'=>$lineTotal, 'line_cogs'=>$lineCogs, 'source'=>$stockSource, 'source_id'=>$stockLocationId, 'available'=>$availableQty];
   }
   if ($discount < 0 || $discount > $subtotal) throw new RuntimeException('Invalid discount amount');
   $total = round($subtotal - $discount, 2);
@@ -69,18 +88,14 @@ try {
   $stmt->execute([$invoiceNo, $branchId, $customerId, (int)$user['id'], $shiftId, $subtotal, $discount, $total, $paid, $outstanding, $paymentMethod, $status]);
   $saleId = (int)$pdo->lastInsertId();
 
-  $itemStmt = $pdo->prepare('INSERT INTO sale_items (sale_id, stock_id, product_name, qty, unit_price, cost_price, line_total) VALUES (?,?,?,?,?,?,?)');
+  $itemStmt = $pdo->prepare('INSERT INTO sale_items (sale_id, stock_id, product_name, qty, unit_price, cost_price, line_total, stock_location_type, stock_location_id) VALUES (?,?,?,?,?,?,?,?,?)');
   foreach ($validated as $row) {
     $p = $row['product']; $qty = $row['qty'];
-    $itemStmt->execute([$saleId, $p['id'], $p['product_name'], $qty, $p['price'], $p['cost_price'], $row['line_total']]);
-    if ($row['source'] === 'branch') {
-        $after = add_location_stock($pdo, 'branch', $branchId, (int)$p['id'], -$qty);
-    } else {
-        $after = add_location_stock($pdo, 'factory', 0, (int)$p['id'], -$qty);
-    }
+    $itemStmt->execute([$saleId, $p['id'], $p['product_name'], $qty, $p['price'], $p['cost_price'], $row['line_total'], $row['source'], $row['source'] === 'factory' ? null : $row['source_id']]);
+    $after = add_location_stock($pdo, $row['source'], (int)$row['source_id'], (int)$p['id'], -$qty);
     $pdo->prepare('UPDATE stock SET sold_qty=sold_qty+? WHERE id=?')->execute([$qty, $p['id']]);
     insert_stock_movement($pdo, [
-        'stock_id'=>$p['id'], 'branch_id'=>$branchId, 'location_type'=>$row['source'] === 'branch' ? 'branch' : 'factory', 'location_id'=>$row['source'] === 'branch' ? $branchId : null,
+        'stock_id'=>$p['id'], 'branch_id'=>$row['source'] === 'branch' ? $row['source_id'] : null, 'location_type'=>$row['source'], 'location_id'=>$row['source'] === 'factory' ? null : $row['source_id'],
         'movement_type'=>'sale', 'qty_change'=>-$qty, 'balance_after'=>$after, 'reference_type'=>'sale', 'reference_id'=>$saleId, 'note'=>'POS sale '.$invoiceNo, 'created_by'=>$user['id']
     ]);
   }
@@ -96,9 +111,22 @@ try {
 
   post_sale_accounting($pdo, $saleId, $branchId, $total, $paid, $totalCogs, $paymentMethod, (int)$user['id']);
   log_activity($pdo, (int)$user['id'], 'sale_created', 'Invoice '.$invoiceNo.' total Rs. '.$total.($shiftId ? ' | Shift '.$shiftId : ''), 'sale', $saleId);
+  $result = ['status'=>'success','message'=>'Sale completed successfully','invoice_no'=>$invoiceNo,'sale_id'=>$saleId,'total'=>$total,'paid'=>$paid,'change_amount'=>$change,'balance'=>$outstanding];
+  pos_request_complete($pdo, $cashierId, $requestKey, $saleId, $result);
   $pdo->commit();
-  json_response(['status'=>'success','message'=>'Sale completed successfully','invoice_no'=>$invoiceNo,'sale_id'=>$saleId,'total'=>$total,'paid'=>$paid,'change_amount'=>$change,'balance'=>$outstanding]);
+  json_response($result);
+} catch (PosRequestConflict $e) {
+  if ($pdo->inTransaction()) $pdo->rollBack();
+  json_response(['status'=>'error','message'=>$e->getMessage()], 409);
+} catch (PDOException | LogicException $e) {
+  if ($pdo->inTransaction()) $pdo->rollBack();
+  error_log('POS request failed: ' . $e->getMessage());
+  json_response(['status'=>'error','message'=>'Sale outcome must be checked. Retry the same request or contact the owner.'], 500);
+} catch (RuntimeException $e) {
+  if ($pdo->inTransaction()) $pdo->rollBack();
+  json_response(['status'=>'error','message'=>$e->getMessage(),'definitive'=>true], 422);
 } catch (Throwable $e) {
   if ($pdo->inTransaction()) $pdo->rollBack();
-  json_response(['status'=>'error','message'=>$e->getMessage()], 422);
+  error_log('POS request failed: ' . $e->getMessage());
+  json_response(['status'=>'error','message'=>'Sale outcome must be checked. Retry the same request or contact the owner.'], 500);
 }

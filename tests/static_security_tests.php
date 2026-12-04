@@ -14,6 +14,18 @@ foreach ($apiFiles as $file) {
     $rel = substr($file, strlen($root) + 1);
     $txt = file_text($file);
     if (str_contains($rel, 'api/auth/login.php') || str_contains($rel, 'api/auth/logout.php')) continue;
+    if ($rel === 'api/public/catalogue.php') {
+        foreach (['JIC_PUBLIC_CATALOGUE_ENABLED', 'JIC_PUBLIC_CATALOGUE_EDGE_RATE_LIMIT_CONFIRMED', 'read_private_catalogue_json'] as $needle) {
+            if (!str_contains($txt, $needle)) fail_static($failures, "Public catalogue endpoint missing {$needle}");
+        }
+        continue;
+    }
+    if (in_array($rel, ['api/public/orders/create.php', 'api/public/orders/status.php'], true)) {
+        foreach (['apply_public_api_cors', 'require_public_order_api_enabled', 'require_public_order_channel', 'require_public_order_identity'] as $needle) {
+            if (!str_contains($txt, $needle)) fail_static($failures, "Public order endpoint missing {$needle}: {$rel}");
+        }
+        continue;
+    }
     if (!preg_match('/require_(permission|any_permission|login)\s*\(/', $txt)) fail_static($failures, "API endpoint lacks auth enforcement: {$rel}");
 }
 if (!file_exists($root . '/api/insert_stock.php')) fail_static($failures, 'Missing protected product-stock endpoint.');

@@ -189,14 +189,15 @@ function add_location_stock(PDO $pdo, string $type, int $locationId, int $stockI
 function set_location_stock(PDO $pdo, string $type, int $locationId, int $stockId, int $qty, ?string $businessDate = null): void {
     if ($qty < 0) throw new RuntimeException('Counted quantity cannot be negative.');
     validate_inventory_location($pdo, $type, $locationId);
+    // Lock the physical balance before reading reservations. This makes the
+    // availability check and absolute stock count one serialized operation.
+    lock_location_stock($pdo, $type, $locationId, $stockId, $businessDate);
     inventory_assert_available_after_change($pdo, $type, $locationId, $stockId, $qty, $businessDate);
     if ($type === 'factory') {
         $pdo->prepare('UPDATE stock SET current_stock=?, updated_at=NOW() WHERE id=?')->execute([$qty, $stockId]);
         return;
     }
     [$table, $idCol] = inventory_location_table($type);
-    // Ensure the row is active and locked before setting an absolute count.
-    lock_location_stock($pdo, $type, $locationId, $stockId, $businessDate);
     if ($type === 'van') {
         $businessDate = $businessDate ?: date('Y-m-d');
         $stmt = $pdo->prepare("UPDATE {$table} SET quantity=? WHERE {$idCol}=? AND stock_id=? AND business_date=? AND deleted_at IS NULL");

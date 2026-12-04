@@ -40,7 +40,8 @@ function validate_publication_bindings(mixed $value, array $projection): array {
             $productId = $binding['productId'];
             $sku = $binding['sku'];
             $locationId = $binding['locationId'];
-            if (!valid_catalogue_text($productId, 128) ||
+            if (!is_string($productId) || !is_string($sku) || !is_string($locationId) ||
+                !valid_catalogue_text($productId, 128) ||
                 preg_match('/[\/\x00-\x1F]/', $productId) ||
                 !valid_catalogue_text($sku, 80) ||
                 !valid_catalogue_text($locationId, 80)) {

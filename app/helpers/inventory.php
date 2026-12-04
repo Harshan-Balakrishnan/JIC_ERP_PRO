@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../config/env.php';
+
 function inventory_reserved_quantity(PDO $pdo, int $stockId, string $type, int $locationId = 0, ?string $businessDate = null, ?int $excludeOrderId = null): int {
     if ($stockId <= 0 || !in_array($type, ['factory','branch','van'], true)) throw new InvalidArgumentException('Invalid inventory reservation lookup.');
     $locationSql = $type === 'factory' ? 'oi.stock_location_id IS NULL' : 'oi.stock_location_id=?';
@@ -27,8 +29,19 @@ function inventory_reserved_quantity(PDO $pdo, int $stockId, string $type, int $
         $stmt->execute($params);
         return (int)$stmt->fetchColumn();
     } catch (PDOException $e) {
-        if ($e->getCode() === '42S02') return 0;
-        throw $e;
+        if ($e->getCode() !== '42S02') throw $e;
+
+        // Legacy ERP installations may have neither online-order table while the
+        // public order API is disabled. A partial migration or an enabled API must
+        // never silently turn reserved stock into sellable stock.
+        $check = $pdo->query("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES
+                              WHERE TABLE_SCHEMA=DATABASE()
+                                AND TABLE_NAME IN ('online_orders','online_order_items')");
+        $presentTables = (int)$check->fetchColumn();
+        if (env_bool('JIC_PUBLIC_ORDER_API_ENABLED', false) || $presentTables > 0) {
+            throw new RuntimeException('Online reservation schema is missing or incomplete; stock operation blocked.', 0, $e);
+        }
+        return 0;
     }
 }
 

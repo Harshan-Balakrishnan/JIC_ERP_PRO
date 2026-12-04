@@ -27,7 +27,9 @@ try {
     json_response(['status' => 'error', 'message' => $e->getMessage()], 422);
 } catch (RuntimeException $e) {
     $message = $e->getMessage();
-    $status = str_contains(strtolower($message), 'login') || str_contains(strtolower($message), 'identity') ? 401 : 409;
+    $lowerMessage = strtolower($message);
+    $status = str_contains($lowerMessage, 'temporarily unavailable') ? 503 :
+        ((str_contains($lowerMessage, 'login') || str_contains($lowerMessage, 'identity')) ? 401 : 409);
     json_response(['status' => 'error', 'message' => $message], $status);
 } catch (Throwable $e) {
     error_log('Online order creation failed: ' . get_class($e));

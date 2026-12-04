@@ -21,8 +21,9 @@ function online_order_validate_bindings(mixed $value): array {
         $seen = [];
         foreach ($entries as $entry) {
             if (!is_array($entry) || !public_catalogue_exact_keys($entry, ['productId', 'sku']) ||
-                !valid_catalogue_text($entry['productId'] ?? null, 128) ||
-                !valid_catalogue_text($entry['sku'] ?? null, 80)) {
+                !is_string($entry['productId'] ?? null) || !is_string($entry['sku'] ?? null) ||
+                !valid_catalogue_text($entry['productId'], 128) ||
+                !valid_catalogue_text($entry['sku'], 80)) {
                 throw new InvalidArgumentException('Invalid order product binding.');
             }
             if (isset($seen[$entry['productId']])) {
@@ -45,7 +46,9 @@ function online_order_normalize_intent(array $payload): array {
         throw new InvalidArgumentException('A valid order request ID is required.');
     }
     $locationId = $payload['locationId'] ?? null;
-    if (!valid_catalogue_text($locationId, 80)) throw new InvalidArgumentException('Select a valid collection location.');
+    if (!is_string($locationId) || !valid_catalogue_text($locationId, 80)) {
+        throw new InvalidArgumentException('Select a valid collection location.');
+    }
 
     if (!is_string($payload['customerName'] ?? null) || !is_string($payload['customerPhone'] ?? null) ||
         (isset($payload['customerNote']) && !is_string($payload['customerNote']))) {
@@ -71,7 +74,7 @@ function online_order_normalize_intent(array $payload): array {
         }
         $productId = $item['productId'] ?? null;
         $quantity = filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT);
-        if (!valid_catalogue_text($productId, 128) || $quantity === false || $quantity < 1 || $quantity > 100) {
+        if (!is_string($productId) || !valid_catalogue_text($productId, 128) || $quantity === false || $quantity < 1 || $quantity > 100) {
             throw new InvalidArgumentException('Invalid product or quantity.');
         }
         $quantities[$productId] = ($quantities[$productId] ?? 0) + $quantity;

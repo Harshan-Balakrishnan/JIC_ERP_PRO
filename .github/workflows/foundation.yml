@@ -7,8 +7,8 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: php -v
@@ -18,8 +18,8 @@ jobs:
       - run: php tests/public_catalogue_unit.php
       - run: php tests/firebase_identity_unit.php
       - run: php tests/online_order_unit.php
-      - run: php tests/online_order_unit.php
-      - run: php tests/firebase_identity_unit.php
+      - run: php tests/static_security_tests.php
+      - run: php tests/control_monitoring_static_tests.php
       - run: node --check public/assets/js/pos.js
       - run: node --check public/assets/js/owner_dashboard.js
       - run: node --check public/assets/js/online_orders.js
@@ -41,7 +41,7 @@ jobs:
     env:
       JIC_SYNTHETIC_CI_DB: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: php tests/foundation_db_integration.php
       - run: php tests/reservation_preview_integration.php
       - run: php tests/online_order_integration.php

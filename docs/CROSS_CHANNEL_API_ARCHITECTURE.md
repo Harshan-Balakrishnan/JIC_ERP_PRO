@@ -28,6 +28,18 @@ The endpoint is disabled by default. It requires explicit enablement and an upst
 
 A missing, invalid, stale or unmapped catalogue fails closed. Clients must not substitute old prices or present stale stock as current.
 
+### Direct client preview adapters
+
+Read-only API adapters are now implemented in the website and Android development branches:
+
+- Website: set NEXT_PUBLIC_JIC_ERP_API_PREVIEW=true and NEXT_PUBLIC_JIC_ERP_API_BASE_URL=https://your-staging-erp.example in a staging web build. The ERP replaces name, current LKR price and availability; website editorial/local records supply presentation-only imagery and descriptions.
+- Android: build debug with -PUSE_ERP_API_PREVIEW=true -PERP_API_BASE_URL=https://your-staging-erp.example. The app uses local presentation metadata and fetches price/availability from the ERP API.
+- Both clients reject insecure or invalid API origins, stale/malformed responses and unmapped products. Both flags are disabled by default.
+- Android products are explicitly preview-only and cannot be added to the cart. Its order repository blocks checkout, status changes, receipt submission and payment review while API preview is active.
+- Website preview continues to direct customers to phone confirmation. Neither client submits orders or payment requests through this catalogue endpoint.
+
+The Android CI now includes Gradle unit tests and a debug assembly using the demo configuration. The direct API client tests verify HTTPS-only origin handling, response-size limits, publication parsing and non-purchasable preview products.
+
 ## Online ordering API: staging foundation only
 
 The following endpoints and the staff Online Orders page are implemented in the ERP development branch:
@@ -40,7 +52,7 @@ The following endpoints and the staff Online Orders page are implemented in the 
 | POST /api/orders/fulfil.php | ERP staff posts the paid order into the normal ERP sale, stock movement and journal |
 | CLI tools/expire_online_orders.php | Releases only unpaid expired holds; paid orders are never auto-released |
 
-The customer API requires a Firebase ID token. The ERP verifies RS256 signature, key ID, issuer, audience, subject and time claims against Google's Secure Token public certificates. The website and Android project IDs are independently allowlisted and channel-bound. No Firebase project is shared or assumed.
+The customer API requires a Firebase ID token. The ERP verifies RS256 signature, key ID, issuer, audience, subject and time claims against Google's Secure Token public certificates. The website and Android project IDs must be distinct, independently allowlisted and channel-bound; a shared project configuration is rejected. The certificate cache is written atomically to avoid readers seeing partial files. No Firebase project is shared or assumed.
 
 ### Configuration (all disabled or unset by default)
 
@@ -77,7 +89,7 @@ The order API accepts a maximum 64 KB JSON body, 30 cart lines, quantities up to
 - Customer collection is enabled in the design only for explicitly mapped active retail branches.
 - Factory collection, van stock, delivery, delivery fees, scheduled pickup, discounts, promotions, cash-on-delivery and refunds are not implemented in this order API.
 - The customer order currently enters pending_payment and holds stock.
-- A staff member must compare the exact credited amount and unique bank reference against the real bank account before marking payment verified. A receipt screenshot is not treated as proof of payment.
+- A staff member must compare the exact credited amount and unique bank reference against the real bank account before marking payment verified. A receipt screenshot is not treated as proof of payment. Repeating the same successful verification request with the same reference and amount returns the existing verified result; a different reference or amount requires owner reconciliation.
 - No customer receipt-upload endpoint or bank integration is implemented.
 - Fulfilment creates an ERP sale, stock movement and double-entry journal in one database transaction. It requires the accounting schema and configured chart-of-account entries.
 - The current accounting helper posts online receipts to the existing generic Cash and Bank control account. Bank-specific subledger mapping and statement reconciliation are still required before live financial use.
@@ -90,7 +102,7 @@ Because the above controls and business settings are incomplete, keep JIC_PUBLIC
 
 Migration 009 creates online order, order item, request-idempotency, payment and event tables, and adds stock-source snapshots to sale items. Apply it only after migrations 001-008 on an isolated, backed-up staging database.
 
-The inventory helper calculates held quantities from non-expired pending-payment orders and paid/preparing/ready orders. Physical stock availability is on-hand minus active holds. POS sales, stock transfers, negative adjustments and physical reconciliations now honour those holds. Reconciliation and transfer operations use deterministic stock lock ordering where updated.
+The inventory helper calculates held quantities from non-expired pending-payment orders and paid/preparing/ready orders. Physical stock availability is on-hand minus active holds. POS sales, stock transfers, negative adjustments and physical reconciliations now honour those holds. Transfer, cancellation and return paths use the common stock-row-before-location-row lock order to reduce deadlock risk. If the reservation tables are both absent while online ordering is disabled, legacy POS may continue; a partial reservation schema or an enabled API with missing tables blocks stock operations rather than treating held stock as zero.
 
 POS no longer treats a missing branch balance as permission to sell factory stock. A missing branch balance is zero/unconfigured. New sale items snapshot the exact stock source. Cancellation and returns restore stock only to that recorded source. Historical sales without a reliable source snapshot are blocked from automatic stock restoration and require owner reconciliation; the current branch balance is not used to guess where old stock came from.
 

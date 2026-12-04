@@ -267,6 +267,7 @@ try {
         static fn()=>inventory_reserved_quantity($partial,1,'branch',10),
         'partial reservation schema blocks stock operations'
     );
+    $partial = null;
     $admin->exec('DROP DATABASE jic_partial_schema_ci');
     $admin->exec('CREATE DATABASE jic_partial_schema_ci CHARACTER SET utf8mb4');
     $empty = new PDO('mysql:host=127.0.0.1;port=3306;dbname=jic_partial_schema_ci;charset=utf8mb4','root','jic_ci_only',[
@@ -280,6 +281,7 @@ try {
     );
     putenv('JIC_PUBLIC_ORDER_API_ENABLED=false');
     order_db_check(inventory_reserved_quantity($empty,1,'branch',10)===0,'legacy POS may continue only when both reservation tables are absent and API is disabled');
+    $empty = null;
     $admin->exec('DROP DATABASE jic_partial_schema_ci');
 
     echo "Online order MySQL integration, idempotency, payment replay, expiry, stock adjustment and concurrency tests passed\n";

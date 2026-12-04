@@ -66,6 +66,7 @@ Set these only in the private server environment after a staging review:
     JIC_FIREBASE_ANDROID_PROJECT_ID=your-android-project-id
     JIC_FIREBASE_CERT_CACHE_FILE=/absolute/private/path/firebase-public-certs.json
     JIC_PUBLIC_CATALOGUE_MAPPING_FILE=/absolute/private/path/catalogue-mapping.json
+    JIC_PUBLIC_CATALOGUE_BINDINGS_FILE=/absolute/private/path/catalogue-bindings.json
     JIC_PUBLIC_ORDER_BINDINGS_FILE=/absolute/private/path/order-bindings.json
     JIC_ONLINE_ORDER_HOLD_MINUTES=15
 

@@ -44,3 +44,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: php tests/foundation_db_integration.php
       - run: php tests/reservation_preview_integration.php
+      - run: php tests/online_order_integration.php

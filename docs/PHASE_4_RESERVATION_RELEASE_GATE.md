@@ -12,6 +12,20 @@ The CI-only synthetic reservation engine locks deterministic SKU/location rows i
 
 This is not production inventory, invoicing, delivery fee, discounts, COD, refunds, accounting, payment gateway automation, or a public endpoint. The synthetic schema is deliberately not in the production migration directory; the helper refuses a different database and non-fixture identifiers. No real stock or payments were accessed.
 
+## Actual ERP online-order code path (review branch only)
+
+Separate from the CI-only synthetic reservation engine above, this branch also contains an ERP-table-backed pickup order flow:
+
+- Customer create/status endpoints verify Firebase ID tokens against the configured website or Android project. The two configured project IDs must be distinct and both must be allowlisted.
+- Order creation resolves explicit client product bindings to ERP SKU and branch, recalculates the exact LKR price on the server, claims an idempotency key, and holds stock against the same branch inventory rows used by POS.
+- Staff payment verification requires the exact order total and a unique bank reference after independently checking the real bank account. Replaying the same successful reference/amount returns the existing result.
+- Staff fulfilment posts the ERP sale, stock movement and accounting journal in one database transaction. Duplicate fulfilment returns the existing sale.
+- This implementation is currently limited to pickup and manual bank transfer. It does not implement customer cancellation/refunds, delivery, cash-on-delivery, promotions/discounts, taxes, card gateways or receipt-image verification.
+
+The new `tests/online_order_integration.php` creates and drops only a dedicated synthetic MySQL database. It exercises the actual online-order helper for exact-price snapshots, request replay, changed-intent rejection, oversell prevention, bank-reference uniqueness, verification replay, expiry release, customer UID isolation and two-process stock reservation concurrency. It does not yet exercise fulfilment against the complete production accounting schema, Firebase token revocation/App Check, or a real staging deployment.
+
+All public order endpoints remain disabled by default. The website and Android direct catalogue API clients are read-only previews and do not call the order endpoints. Do not enable customer traffic until an isolated restored ERP staging database, Firebase project configuration, private SKU/location mappings, upstream rate limits, full accounting/fulfilment tests, recovery rehearsal and owner acceptance are complete.
+
 ## Required production design gate
 
 Every source of physical movement must adopt one availability rule (physical minus valid held) and common lock ordering before live online orders are accepted:

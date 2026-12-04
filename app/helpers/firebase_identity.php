@@ -60,11 +60,10 @@ function firebase_public_certificates(): array {
     static $memory = null;
     if (is_array($memory)) return $memory;
 
-    $cachePath = env_value(
-        'JIC_FIREBASE_CERT_CACHE_FILE',
-        dirname(__DIR__, 2) . '/storage/private/firebase-public-certs.json'
-    ) ?? '';
-    if ($cachePath === '') throw new RuntimeException('Firebase certificate cache is not configured.');
+    $cachePath = trim(env_value('JIC_FIREBASE_CERT_CACHE_FILE', '') ?? '');
+    if ($cachePath === '') {
+        $cachePath = dirname(__DIR__, 2) . '/storage/private/firebase-public-certs.json';
+    }
 
     $publicRoot = realpath(dirname(__DIR__, 2) . '/public');
     $cacheDir = dirname($cachePath);

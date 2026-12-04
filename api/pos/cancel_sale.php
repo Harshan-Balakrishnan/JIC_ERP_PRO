@@ -40,6 +40,11 @@ try {
             ($locationType !== 'factory' && $locationId <= 0)) {
             throw new RuntimeException('This historical sale has no reliable stock-source snapshot. Owner reconciliation is required before cancellation.');
         }
+        // Preserve the common stock-row -> location-row lock order used by POS
+        // sales and online reservations.
+        $stockLock = $pdo->prepare('SELECT id FROM stock WHERE id=? AND deleted_at IS NULL FOR UPDATE');
+        $stockLock->execute([$stockId]);
+        if (!$stockLock->fetchColumn()) throw new RuntimeException('Historical sale product no longer exists; owner reconciliation is required.');
         $after = add_location_stock($pdo, $locationType, $locationId, $stockId, $qty);
         $pdo->prepare('UPDATE stock SET sold_qty=GREATEST(sold_qty-?,0) WHERE id=?')->execute([$qty, $stockId]);
         $pdo->prepare('UPDATE sale_items SET returned_qty=qty WHERE id=?')->execute([(int)$item['id']]);

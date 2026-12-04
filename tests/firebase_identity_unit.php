@@ -60,4 +60,25 @@ $otherKey = openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_RSA,'private_k
 $badSignatureToken = make_test_token($otherKey, $claims);
 identity_rejects(static fn()=>firebase_verify_identity_token($badSignatureToken,['test-jic-website'],$certificates,$now), 'invalid signature');
 
+identity_test(
+    firebase_channel_project_id(['test-jic-website','test-jic-android'], 'test-jic-website', 'test-jic-android', 'website') === 'test-jic-website',
+    'website channel accepts only its configured Firebase project'
+);
+identity_test(
+    firebase_channel_project_id(['test-jic-website','test-jic-android'], 'test-jic-website', 'test-jic-android', 'android') === 'test-jic-android',
+    'Android channel accepts only its configured Firebase project'
+);
+identity_rejects(
+    static fn()=>firebase_channel_project_id(['test-jic-website'], 'test-jic-website', 'test-jic-website', 'website'),
+    'website and Android cannot share one Firebase project'
+);
+identity_rejects(
+    static fn()=>firebase_channel_project_id(['test-jic-website'], 'test-jic-website', 'test-jic-android', 'android'),
+    'both channel projects must be allowlisted'
+);
+identity_rejects(
+    static fn()=>firebase_channel_project_id(['test-jic-website','test-jic-android'], 'test-jic-website', 'test-jic-android', 'unknown'),
+    'unknown client channel'
+);
+
 echo "Firebase identity verification tests passed\n";

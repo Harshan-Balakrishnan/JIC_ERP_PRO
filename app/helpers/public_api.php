@@ -62,11 +62,11 @@ function require_public_order_channel(): string {
 
 function require_public_order_identity(string $channel): array {
     $projects = firebase_allowed_project_ids();
-    if (!$projects) throw new RuntimeException('Customer identity providers are not configured.');
+    $websiteProject = env_value('JIC_FIREBASE_WEBSITE_PROJECT_ID', '') ?? '';
+    $androidProject = env_value('JIC_FIREBASE_ANDROID_PROJECT_ID', '') ?? '';
+    $expectedProject = firebase_channel_project_id($projects, $websiteProject, $androidProject, $channel);
     $identity = firebase_identity_from_authorization($_SERVER['HTTP_AUTHORIZATION'] ?? null, $projects);
-    $envKey = $channel === 'website' ? 'JIC_FIREBASE_WEBSITE_PROJECT_ID' : 'JIC_FIREBASE_ANDROID_PROJECT_ID';
-    $expectedProject = trim(env_value($envKey, '') ?? '');
-    if ($expectedProject === '' || $identity['project_id'] !== $expectedProject) {
+    if ($identity['project_id'] !== $expectedProject) {
         throw new RuntimeException('Customer identity does not match the requested client channel.');
     }
     return $identity;

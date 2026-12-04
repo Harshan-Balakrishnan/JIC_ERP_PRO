@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../../../app/config/db.php';
 require_once __DIR__ . '/../../../app/helpers/response.php';
 require_once __DIR__ . '/../../../app/helpers/public_api.php';
 require_once __DIR__ . '/../../../app/helpers/firebase_identity.php';
@@ -20,6 +19,8 @@ try {
     $bindings = read_private_catalogue_json(env_value('JIC_PUBLIC_ORDER_BINDINGS_FILE', '') ?? '');
     $resolved = online_order_resolve_items($channel, $intent, $mapping, $bindings);
     $holdMinutes = env_int('JIC_ONLINE_ORDER_HOLD_MINUTES', 15);
+    // Open the ERP database only after preflight, feature gates, identity and payload checks.
+    require_once __DIR__ . '/../../../app/config/db.php';
     $result = online_order_create($pdo, $identity, $channel, $intent, $resolved, $holdMinutes);
     json_response(['status' => 'success', 'order' => $result], 201);
 } catch (InvalidArgumentException $e) {

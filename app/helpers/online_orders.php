@@ -304,6 +304,20 @@ function online_order_verify_bank_payment(PDO $pdo, int $orderId, string $refere
         $stmt->execute([$orderId]);
         $order = $stmt->fetch();
         if (!$order) throw new RuntimeException('Order not found.');
+        if ($order['status'] === 'paid') {
+            // A staff double-click or a lost HTTP response must not turn a
+            // successful bank verification into a misleading second failure.
+            $existingStmt = $pdo->prepare("SELECT reference_hash,amount_minor FROM online_order_payments WHERE order_id=? AND status='verified' LIMIT 1");
+            $existingStmt->execute([$orderId]);
+            $existing = $existingStmt->fetch();
+            if ($existing &&
+                hash_equals((string)$existing['reference_hash'], $referenceHash) &&
+                (int)$existing['amount_minor'] === $amountMinor) {
+                $pdo->commit();
+                return ['orderId'=>$orderId,'status'=>'paid','amountMinor'=>$amountMinor,'currency'=>'LKR','duplicate'=>true];
+            }
+            throw new RuntimeException('This order has already been paid; different payment details require owner reconciliation.');
+        }
         if ($order['status'] !== 'pending_payment') throw new RuntimeException('This order is not awaiting payment verification.');
         $expiry = new DateTimeImmutable((string)$order['expires_at'], new DateTimeZone('UTC'));
         if ($expiry->getTimestamp() <= time()) throw new RuntimeException('The stock hold has expired. Do not confirm this payment; send it for owner reconciliation.');

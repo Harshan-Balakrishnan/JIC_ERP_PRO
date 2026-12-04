@@ -29,6 +29,12 @@ if ($sourceType === $destType && $sourceId === $destId) json_response(['status'=
 
 try {
     $pdo->beginTransaction();
+    // All stock movement paths lock the product row before location balances.
+    // This matches POS/online-order lock order and avoids stock/location lock inversion.
+    $stockLock = $pdo->prepare('SELECT id FROM stock WHERE id=? AND deleted_at IS NULL FOR UPDATE');
+    $stockLock->execute([$stockId]);
+    if (!$stockLock->fetchColumn()) throw new RuntimeException('Product not found.');
+
     // Lock both physical locations in a stable order to reduce transfer deadlocks.
     $lockTargets = [
         ['type' => $sourceType, 'id' => $sourceId],

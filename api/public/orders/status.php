@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../../../app/config/db.php';
 require_once __DIR__ . '/../../../app/helpers/response.php';
 require_once __DIR__ . '/../../../app/helpers/public_api.php';
 require_once __DIR__ . '/../../../app/helpers/firebase_identity.php';
@@ -18,6 +17,8 @@ try {
     if (!preg_match('/^JIC-ON-[0-9]{12}-[0-9]{4}$/D', $orderNo)) {
         json_response(['status' => 'error', 'message' => 'A valid order number is required.'], 422);
     }
+    // Open the ERP database only after CORS, feature-gate and identity checks.
+    require_once __DIR__ . '/../../../app/config/db.php';
     $order = online_order_customer_status($pdo, $identity, $orderNo);
     json_response(['status' => 'success', 'order' => $order]);
 } catch (RuntimeException $e) {

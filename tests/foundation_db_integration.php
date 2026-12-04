@@ -64,6 +64,11 @@ check_db($projection['items'][0]['availability']==='low-stock','catalogue subtra
 $pdo->exec('UPDATE branch_inventory SET quantity=5 WHERE branch_id=2 AND stock_id=1');
 $projection=export_catalogue($pdo,$mapping,'2026-12-03');
 check_db($projection['items'][0]['availability']==='sold-out','fully reserved stock is not advertised as available');
+$pdo->exec('UPDATE branch_inventory SET quantity=4 WHERE branch_id=2 AND stock_id=1');
+$blocked=false;
+try { export_catalogue($pdo,$mapping,'2026-12-03'); }
+catch(RuntimeException $e) { $blocked=true; }
+check_db($blocked,'catalogue publication fails closed when holds exceed physical stock');
 $pdo->exec('UPDATE branch_inventory SET quantity=10 WHERE branch_id=2 AND stock_id=1');
 $pdo->beginTransaction();
 $blocked=false;

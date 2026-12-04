@@ -73,8 +73,10 @@ function online_order_normalize_intent(array $payload): array {
             throw new InvalidArgumentException('Invalid order item.');
         }
         $productId = $item['productId'] ?? null;
-        $quantity = filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT);
-        if (!is_string($productId) || !valid_catalogue_text($productId, 128) || $quantity === false || $quantity < 1 || $quantity > 100) {
+        $quantity = $item['quantity'] ?? null;
+        // Require an actual JSON integer. FILTER_VALIDATE_INT also accepts values
+        // such as true and numeric strings, which can silently change an order.
+        if (!is_string($productId) || !valid_catalogue_text($productId, 128) || !is_int($quantity) || $quantity < 1 || $quantity > 100) {
             throw new InvalidArgumentException('Invalid product or quantity.');
         }
         $quantities[$productId] = ($quantities[$productId] ?? 0) + $quantity;

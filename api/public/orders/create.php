@@ -22,7 +22,7 @@ try {
     // Open the ERP database only after preflight, feature gates, identity and payload checks.
     require_once __DIR__ . '/../../../app/config/db.php';
     $result = online_order_create($pdo, $identity, $channel, $intent, $resolved, $holdMinutes);
-    json_response(['status' => 'success', 'order' => $result], 201);
+    json_response(['status' => 'success', 'order' => $result], !empty($result['duplicate']) ? 200 : 201);
 } catch (InvalidArgumentException $e) {
     json_response(['status' => 'error', 'message' => $e->getMessage()], 422);
 } catch (RuntimeException $e) {

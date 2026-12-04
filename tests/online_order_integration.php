@@ -245,7 +245,44 @@ try {
     order_db_check(inventory_reserved_quantity($pdo,2,'branch',10)===4,'concurrent orders never reserve more than physical stock');
     order_db_check((int)$pdo->query('SELECT quantity FROM branch_inventory WHERE branch_id=10 AND stock_id=2')->fetchColumn()===5,'concurrent holds do not deduct physical stock');
 
-    echo "Online order MySQL integration, idempotency, payment replay, expiry and concurrency tests passed\n";
+    order_db_rejects(
+        static fn()=>set_location_stock($pdo,'branch',10,1,4),
+        'absolute stock count cannot reduce physical stock below active holds'
+    );
+    order_db_rejects(
+        static fn()=>add_location_stock($pdo,'branch',10,1,-1),
+        'negative stock adjustment cannot consume held inventory'
+    );
+
+    // Missing or partially-applied reservation tables must not fail open.
+    $admin->exec('DROP DATABASE IF EXISTS jic_partial_schema_ci');
+    $admin->exec('CREATE DATABASE jic_partial_schema_ci CHARACTER SET utf8mb4');
+    $partial = new PDO('mysql:host=127.0.0.1;port=3306;dbname=jic_partial_schema_ci;charset=utf8mb4','root','jic_ci_only',[
+        PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
+    ]);
+    $partial->exec('CREATE TABLE online_orders(id INT PRIMARY KEY) ENGINE=InnoDB');
+    putenv('JIC_PUBLIC_ORDER_API_ENABLED=false');
+    order_db_rejects(
+        static fn()=>inventory_reserved_quantity($partial,1,'branch',10),
+        'partial reservation schema blocks stock operations'
+    );
+    $admin->exec('DROP DATABASE jic_partial_schema_ci');
+    $admin->exec('CREATE DATABASE jic_partial_schema_ci CHARACTER SET utf8mb4');
+    $empty = new PDO('mysql:host=127.0.0.1;port=3306;dbname=jic_partial_schema_ci;charset=utf8mb4','root','jic_ci_only',[
+        PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
+    ]);
+    putenv('JIC_PUBLIC_ORDER_API_ENABLED=true');
+    order_db_rejects(
+        static fn()=>inventory_reserved_quantity($empty,1,'branch',10),
+        'enabled online order API cannot run without reservation tables'
+    );
+    putenv('JIC_PUBLIC_ORDER_API_ENABLED=false');
+    order_db_check(inventory_reserved_quantity($empty,1,'branch',10)===0,'legacy POS may continue only when both reservation tables are absent and API is disabled');
+    $admin->exec('DROP DATABASE jic_partial_schema_ci');
+
+    echo "Online order MySQL integration, idempotency, payment replay, expiry, stock adjustment and concurrency tests passed\n";
 } finally {
     $admin->exec('DROP DATABASE IF EXISTS ' . TEST_DB);
 }

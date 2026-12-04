@@ -23,7 +23,9 @@ try {
     json_response(['status' => 'success', 'order' => $order]);
 } catch (RuntimeException $e) {
     $message = $e->getMessage();
-    $statusCode = str_contains(strtolower($message), 'login') || str_contains(strtolower($message), 'identity') ? 401 : 404;
+    $lowerMessage = strtolower($message);
+    $statusCode = str_contains($lowerMessage, 'temporarily unavailable') ? 503 :
+        ((str_contains($lowerMessage, 'login') || str_contains($lowerMessage, 'identity')) ? 401 : 404);
     json_response(['status' => 'error', 'message' => $statusCode === 404 ? 'Order not found.' : $message], $statusCode);
 } catch (Throwable $e) {
     error_log('Online order status lookup failed: ' . get_class($e));

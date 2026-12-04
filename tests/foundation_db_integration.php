@@ -59,6 +59,12 @@ try { inventory_assert_available_after_change($pdo,'branch',2,1,4); }
 catch(RuntimeException $e) { $blocked=true; }
 check_db($blocked,'inventory cannot be reduced below active order holds');
 $pdo->exec('INSERT INTO branch_inventory VALUES (2,1,10,5,NULL)');
+$projection=export_catalogue($pdo,$mapping,'2026-12-03');
+check_db($projection['items'][0]['availability']==='low-stock','catalogue subtracts live and paid holds from physical stock');
+$pdo->exec('UPDATE branch_inventory SET quantity=5 WHERE branch_id=2 AND stock_id=1');
+$projection=export_catalogue($pdo,$mapping,'2026-12-03');
+check_db($projection['items'][0]['availability']==='sold-out','fully reserved stock is not advertised as available');
+$pdo->exec('UPDATE branch_inventory SET quantity=10 WHERE branch_id=2 AND stock_id=1');
 $pdo->beginTransaction();
 $blocked=false;
 try { add_location_stock($pdo,'branch',2,1,-6); }

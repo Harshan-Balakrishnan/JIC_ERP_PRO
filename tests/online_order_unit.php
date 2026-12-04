@@ -43,6 +43,15 @@ order_rejects(static function () use ($payload): void {
     online_order_normalize_intent($bad);
 }, 'invalid customer phone');
 order_rejects(static function () use ($payload): void {
+    $bad = $payload; $bad['locationId'] = ['wrong-type'];
+    online_order_normalize_intent($bad);
+}, 'location ID must be text');
+order_rejects(static function () use ($payload): void {
+    $bad = $payload; $bad['items'][0]['productId'] = ['wrong-type'];
+    online_order_normalize_intent($bad);
+}, 'product ID must be text');
+
+order_rejects(static function () use ($payload): void {
     $bad = $payload; $bad['items'][0]['quantity'] = 0;
     online_order_normalize_intent($bad);
 }, 'zero quantity');
@@ -78,6 +87,11 @@ order_rejects(static function () use ($bindings): void {
     $bad = $bindings; $bad['website'][0]['price'] = 100;
     online_order_validate_bindings($bad);
 }, 'unexpected binding fields');
+order_rejects(static function () use ($bindings): void {
+    $bad = $bindings; $bad['website'][0]['productId'] = ['wrong-type'];
+    online_order_validate_bindings($bad);
+}, 'binding product ID must be text');
+
 order_rejects(static function () use ($intent, $mapping, $bindings): void {
     $badMapping = array_slice($mapping, 0, 2);
     $badMapping[0]['sourceType'] = 'factory';

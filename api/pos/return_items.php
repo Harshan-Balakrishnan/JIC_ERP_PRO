@@ -28,6 +28,8 @@ try {
     if (!$sale || !in_array($sale['sale_status'], ['completed','returned'], true)) throw new RuntimeException('Sale cannot be returned.');
 
     $refundTotal = 0.0; $cogs = 0.0;
+    // Stable input order reduces deadlocks when concurrent returns contain multiple lines.
+    usort($returnItems, static fn(array $a, array $b): int => (int)($a['sale_item_id'] ?? 0) <=> (int)($b['sale_item_id'] ?? 0));
     foreach ($returnItems as $r) {
         $itemId = (int)($r['sale_item_id'] ?? 0);
         $qty = (int)($r['qty'] ?? 0);
@@ -46,6 +48,11 @@ try {
             ($locationType !== 'factory' && $locationId <= 0)) {
             throw new RuntimeException('This historical sale has no reliable stock-source snapshot. Owner reconciliation is required before returning stock.');
         }
+        // Preserve the common stock-row -> location-row lock order used by POS
+        // sales and online reservations.
+        $stockLock = $pdo->prepare('SELECT id FROM stock WHERE id=? AND deleted_at IS NULL FOR UPDATE');
+        $stockLock->execute([$stockId]);
+        if (!$stockLock->fetchColumn()) throw new RuntimeException('Historical sale product no longer exists; owner reconciliation is required.');
         $after = add_location_stock($pdo, $locationType, $locationId, $stockId, $qty);
         $pdo->prepare('UPDATE stock SET sold_qty=GREATEST(sold_qty-?,0) WHERE id=?')->execute([$qty, $stockId]);
         $pdo->prepare('UPDATE sale_items SET returned_qty=returned_qty+? WHERE id=?')->execute([$qty, $itemId]);

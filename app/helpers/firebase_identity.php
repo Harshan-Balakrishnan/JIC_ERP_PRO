@@ -15,18 +15,40 @@ function firebase_b64url_decode(string $value): string {
     return $decoded;
 }
 
+function firebase_project_id_is_valid(string $project): bool {
+    return preg_match('/^[a-z0-9](?:[a-z0-9-]{4,28})[a-z0-9]$/D', $project) === 1;
+}
+
 function firebase_allowed_project_ids(): array {
     $raw = env_value('JIC_FIREBASE_AUTH_PROJECTS', '') ?? '';
     $projects = [];
     foreach (explode(',', $raw) as $project) {
         $project = trim($project);
         if ($project === '') continue;
-        if (!preg_match('/^[a-z0-9](?:[a-z0-9-]{4,28})[a-z0-9]$/D', $project)) {
+        if (!firebase_project_id_is_valid($project)) {
             throw new RuntimeException('Firebase project allowlist configuration is invalid.');
         }
         $projects[$project] = true;
     }
     return array_keys($projects);
+}
+
+/** Enforce the owner's two separate Firebase projects and channel-specific token audience. */
+function firebase_channel_project_id(array $allowedProjects, string $websiteProject, string $androidProject, string $channel): string {
+    $websiteProject = trim($websiteProject);
+    $androidProject = trim($androidProject);
+    if (!firebase_project_id_is_valid($websiteProject) ||
+        !firebase_project_id_is_valid($androidProject) ||
+        hash_equals($websiteProject, $androidProject)) {
+        throw new RuntimeException('Website and Android Firebase projects must be configured separately.');
+    }
+    if (!in_array($websiteProject, $allowedProjects, true) ||
+        !in_array($androidProject, $allowedProjects, true)) {
+        throw new RuntimeException('Both channel Firebase projects must be in the token allowlist.');
+    }
+    if ($channel === 'website') return $websiteProject;
+    if ($channel === 'android') return $androidProject;
+    throw new RuntimeException('Unknown customer channel.');
 }
 
 /**
@@ -94,8 +116,16 @@ function firebase_public_certificates(): array {
             }
             $record = ['certificates' => $certs, 'expires_at' => time() + $maxAge, 'stale_until' => time() + $maxAge + 300];
             $encoded = json_encode($record, JSON_THROW_ON_ERROR);
-            if (@file_put_contents($cachePath, $encoded, LOCK_EX) === false) {
+            // Write to a private sibling file and atomically rename so concurrent
+            // requests never read a truncated/partially-written certificate cache.
+            $temporaryPath = $cachePath . '.' . bin2hex(random_bytes(8)) . '.tmp';
+            if (@file_put_contents($temporaryPath, $encoded, LOCK_EX) === false) {
                 throw new RuntimeException('Firebase certificate cache could not be written.');
+            }
+            @chmod($temporaryPath, 0600);
+            if (!@rename($temporaryPath, $cachePath)) {
+                @unlink($temporaryPath);
+                throw new RuntimeException('Firebase certificate cache could not be replaced atomically.');
             }
             @chmod($cachePath, 0600);
             $memory = $certs;

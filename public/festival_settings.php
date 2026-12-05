@@ -96,7 +96,7 @@ body{background:#f3f6fa;color:#172b46}.festival-card{max-width:760px;margin:2rem
 <p class="text-uppercase small fw-bold text-primary mt-4 mb-1">Janushan Ice Cream</p>
 <h1>Festival themes</h1>
 <p class="hint">Prepare a seasonal schedule for review. The theme starts seven days before the festival date and ends after the final date, using Sri Lanka time.</p>
-<p class="hint"><strong>Review only:</strong> saving these settings does not yet change the ERP, customer app or website. Confirm dates for festivals that vary each year.</p>
+<p class="hint"><strong>Review only:</strong> saving does not yet change the ERP, customer app or website. If the separate review feed is enabled, it reflects the saved setting. Confirm dates for festivals that vary each year.</p>
 <?php if ($message !== ''): ?><div class="alert alert-success" role="status"><?=e($message)?></div><?php endif; ?>
 <?php if ($error !== ''): ?><div class="alert alert-danger" role="alert"><?=e($error)?></div><?php endif; ?>
 <form method="post" action="festival_settings.php">

@@ -12,8 +12,8 @@ Status: **review-only owner controls; not cross-channel integrated**. The websit
 
 ## Integration work still required
 
-1. The review branch provides transactional storage and an owner-only settings screen with CSRF protection, live role checks, preview, and revision conflict handling. The screen is disabled unless JIC_FESTIVAL_ADMIN_ENABLED is explicitly set in an isolated environment. It is not connected to a published snapshot. Build a read-only published snapshot; apply the migration only in isolated staging after backup and review.
-2. Confirm how the website and Android app obtain the same snapshot without sharing their Firebase projects or exposing management credentials. Define refresh, freshness and failure behavior.
+1. The review branch provides transactional storage and an owner-only settings screen with CSRF protection, live role checks, preview, and revision conflict handling. The screen is disabled unless JIC_FESTIVAL_ADMIN_ENABLED is explicitly set in an isolated environment. A separately gated, short-lived read-only snapshot is present for isolated staging; enabling it publishes the currently saved schedule, so keep it disabled until access, edge limits and approval are reviewed. Client integration is not implemented. Apply the migration only in isolated staging after backup and review.
+2. Implement and confirm how the website and Android app obtain the same snapshot without sharing their Firebase projects or exposing management credentials. Define refresh, freshness and failure behavior.
 3. Build an isolated staging environment with synthetic content and separately scoped identities. Test edits, preview, disable, date boundaries, simultaneous clients, stale data and rollback.
 4. Only after staging and owner review, plan the separate production changes. No production deployment, Firebase rule/function update, or configuration change is authorized by this document.
 

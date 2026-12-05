@@ -19,6 +19,8 @@ jobs:
       - run: php tests/firebase_identity_unit.php
       - run: php tests/online_order_unit.php
       - run: php tests/festival_schedule_unit.php
+      - run: php tests/festival_publication_unit.php
+      - run: php tests/festival_public_endpoint_gate.php
       - run: php tests/static_security_tests.php
       - run: php tests/control_monitoring_static_tests.php
       - run: node --check public/assets/js/pos.js

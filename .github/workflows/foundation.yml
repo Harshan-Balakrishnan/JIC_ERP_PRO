@@ -18,6 +18,7 @@ jobs:
       - run: php tests/public_catalogue_unit.php
       - run: php tests/firebase_identity_unit.php
       - run: php tests/online_order_unit.php
+      - run: php tests/festival_schedule_unit.php
       - run: php tests/static_security_tests.php
       - run: php tests/control_monitoring_static_tests.php
       - run: node --check public/assets/js/pos.js
@@ -25,6 +26,13 @@ jobs:
       - run: node --check public/assets/js/online_orders.js
       - run: node --test tests/owner-radar.test.cjs
       - run: node --test contracts/catalogue-v1.test.cjs contracts/publication-v1.test.cjs
+      - name: Package tracked source for isolated review
+        run: git archive --format=zip --output=erp-staging-review.zip HEAD
+      - uses: actions/upload-artifact@v7
+        with:
+          name: erp-staging-review-source
+          path: erp-staging-review.zip
+          retention-days: 7
 
   db:
     runs-on: ubuntu-latest

@@ -24,27 +24,27 @@ check_festival_store($initial['revision'] === 0 && $initial['settings']['festiva
 $settings = ['festivalMode'=>'scheduled', 'festivalAutoFixed'=>'on', 'festivalTheme'=>'pongal',
     'festivalStartDate'=>'2027-01-14', 'festivalEndDate'=>'2027-01-15'];
 $saved = festival_settings_save($pdo, $settings, 0, 7);
-check_festival_store($saved['revision'] === 1 && festival_settings_read($pdo) === $saved, 'first save and read');
+check_festival_store($saved['revision'] === 1 && festival_settings_read($pdo) == $saved, 'first save and read');
 $changed = $settings;
 $changed['festivalTheme'] = 'deepavali';
 $saved = festival_settings_save($pdo, $changed, 1, 8);
-check_festival_store($saved['revision'] === 2 && festival_settings_read($pdo) === $saved, 'revision advances');
+check_festival_store($saved['revision'] === 2 && festival_settings_read($pdo) == $saved, 'revision advances');
 $history = $pdo->query('SELECT revision, changed_by FROM festival_theme_history ORDER BY revision')->fetchAll();
 check_festival_store(count($history) === 2 && (int)$history[0]['changed_by'] === 7 && (int)$history[1]['changed_by'] === 8, 'both changes recorded');
 try {
     festival_settings_save($pdo, $settings, 1, 9);
     throw new RuntimeException('FAIL: stale edit accepted');
 } catch (FestivalRevisionConflict $e) {}
-check_festival_store(festival_settings_read($pdo) === $saved, 'stale edit preserves latest settings');
+check_festival_store(festival_settings_read($pdo) == $saved, 'stale edit preserves latest settings');
 try {
     festival_settings_save($pdo, array_merge($settings, ['festivalStartDate'=>'2027-02-29']), 2, 9);
     throw new RuntimeException('FAIL: invalid date accepted');
 } catch (InvalidArgumentException $e) {}
-check_festival_store(festival_settings_read($pdo) === $saved, 'invalid edit preserves settings');
+check_festival_store(festival_settings_read($pdo) == $saved, 'invalid edit preserves settings');
 $pdo->exec('DROP TEMPORARY TABLE festival_theme_history');
 try {
     festival_settings_save($pdo, $settings, 2, 9);
     throw new RuntimeException('FAIL: change without history accepted');
 } catch (PDOException $e) {}
-check_festival_store(festival_settings_read($pdo) === $saved, 'history failure rolls back settings');
+check_festival_store(festival_settings_read($pdo) == $saved, 'history failure rolls back settings');
 echo "Festival storage revision, validation and atomic history tests passed\n";

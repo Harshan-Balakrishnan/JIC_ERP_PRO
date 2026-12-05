@@ -1,0 +1,20 @@
+# Festival themes: cross-channel staging plan
+
+Status: **not integrated**. The website has its own scheduled greeting and the Android app has a device-local demo. Neither is an ERP-controlled cross-channel schedule, and no ERP endpoint or production setting is enabled by this document.
+
+## Required shared behavior
+
+- The owner can preview a design, disable it, and schedule a festival using explicitly confirmed Sri Lanka dates. Start and end dates are inclusive and limited to 31 days.
+- Optional recurring Halloween on 31 October and Christmas on 25 December use Asia/Colombo time. A valid custom schedule takes priority; invalid or incomplete scheduled data fails closed.
+- Pongal, Sinhala and Tamil New Year, Deepavali and Vesak dates are not guessed. Confirm the applicable year and dates before scheduling.
+- Greetings are presentation only. They do not change product prices, offers, availability, orders, payments, accounts, or stock.
+- Respect reduced-motion settings. An expired, unavailable, invalid or unapproved publication must fall back to normal branding.
+
+## Integration work still required
+
+1. Design and implement one versioned, owner-approved source of festival settings in the ERP, with permission checks, audit history, validation, revision and a read-only published snapshot.
+2. Confirm how the website and Android app obtain the same snapshot without sharing their Firebase projects or exposing management credentials. Define refresh, freshness and failure behavior.
+3. Build an isolated staging environment with synthetic content and separately scoped identities. Test edits, preview, disable, date boundaries, simultaneous clients, stale data and rollback.
+4. Only after staging and owner review, plan the separate production changes. No production deployment, Firebase rule/function update, or configuration change is authorized by this document.
+
+The website and app demos have independent controls until the shared source is implemented; changing one does not update the other.

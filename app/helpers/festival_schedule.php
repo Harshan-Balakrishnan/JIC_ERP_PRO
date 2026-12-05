@@ -52,13 +52,13 @@ function festival_active_theme(array $settings, DateTimeImmutable $now): ?string
     $settings = festival_validate_settings($settings);
     $today = $now->setTimezone(new DateTimeZone('Asia/Colombo'))->format('Y-m-d');
     if ($settings['festivalMode'] === 'scheduled' &&
-        $today >= $settings['festivalStartDate'] && $today <= $settings['festivalEndDate']) {
+        $today >= festival_parse_date($settings['festivalStartDate'])->modify('-7 days')->format('Y-m-d') && $today <= $settings['festivalEndDate']) {
         return $settings['festivalTheme'];
     }
     if ($settings['festivalAutoFixed'] === 'on') {
         $monthDay = substr($today, 5);
-        if ($monthDay === '10-31') return 'halloween';
-        if ($monthDay === '12-25') return 'christmas';
+        if ($monthDay >= '10-24' && $monthDay <= '10-31') return 'halloween';
+        if ($monthDay >= '12-18' && $monthDay <= '12-25') return 'christmas';
     }
     return null;
 }

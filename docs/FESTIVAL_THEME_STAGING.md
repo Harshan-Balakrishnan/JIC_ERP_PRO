@@ -4,8 +4,8 @@ Status: **not integrated**. The website has its own scheduled greeting and the A
 
 ## Required shared behavior
 
-- The owner can preview a design, disable it, and schedule a festival using explicitly confirmed Sri Lanka dates. Start and end dates are inclusive and limited to 31 days.
-- Optional recurring Halloween on 31 October and Christmas on 25 December use Asia/Colombo time. A valid custom schedule takes priority; invalid or incomplete scheduled data fails closed.
+- The owner can preview a design, disable it, and schedule a festival using explicitly confirmed Sri Lanka dates. The first date is the confirmed occasion date, and the theme begins seven days before it. The occasion and end dates are inclusive and limited to 31 days; the display period can therefore be up to 38 days. Existing saved schedules must be reviewed before enabling this changed interpretation.
+- Optional recurring Halloween (24–31 October) and Christmas (18–25 December) use Asia/Colombo time. A valid custom schedule takes priority; invalid or incomplete scheduled data fails closed.
 - Pongal, Sinhala and Tamil New Year, Deepavali and Vesak dates are not guessed. Confirm the applicable year and dates before scheduling.
 - Greetings are presentation only. They do not change product prices, offers, availability, orders, payments, accounts, or stock.
 - Respect reduced-motion settings. An expired, unavailable, invalid or unapproved publication must fall back to normal branding.

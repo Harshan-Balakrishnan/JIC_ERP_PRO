@@ -14,6 +14,12 @@ foreach ($apiFiles as $file) {
     $rel = substr($file, strlen($root) + 1);
     $txt = file_text($file);
     if (str_contains($rel, 'api/auth/login.php') || str_contains($rel, 'api/auth/logout.php')) continue;
+    if ($rel === 'api/public/festival.php') {
+        foreach (['JIC_PUBLIC_FESTIVAL_ENABLED', 'JIC_PUBLIC_FESTIVAL_EDGE_RATE_LIMIT_CONFIRMED', 'JIC_PUBLIC_FESTIVAL_ALLOWED_ORIGINS', 'festival_public_snapshot'] as $needle) {
+            if (!str_contains($txt, $needle)) fail_static($failures, "Public festival endpoint missing {$needle}");
+        }
+        continue;
+    }
     if ($rel === 'api/public/catalogue.php') {
         foreach (['JIC_PUBLIC_CATALOGUE_ENABLED', 'JIC_PUBLIC_CATALOGUE_EDGE_RATE_LIMIT_CONFIRMED', 'read_private_catalogue_json'] as $needle) {
             if (!str_contains($txt, $needle)) fail_static($failures, "Public catalogue endpoint missing {$needle}");

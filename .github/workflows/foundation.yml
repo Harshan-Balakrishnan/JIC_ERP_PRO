@@ -54,3 +54,4 @@ jobs:
       - run: php tests/reservation_preview_integration.php
       - run: php tests/online_order_integration.php
       - run: php tests/festival_settings_store_integration.php
+      - run: php tests/festival_owner_screen_integration.php

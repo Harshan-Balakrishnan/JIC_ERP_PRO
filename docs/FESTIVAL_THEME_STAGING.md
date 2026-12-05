@@ -1,6 +1,6 @@
 # Festival themes: cross-channel staging plan
 
-Status: **not integrated**. The website has its own scheduled greeting and the Android app has a device-local demo. Neither is an ERP-controlled cross-channel schedule, and no ERP endpoint or production setting is enabled by this document.
+Status: **review-only owner controls; not cross-channel integrated**. The website has its own scheduled greeting and the Android app has a device-local demo. Neither is an ERP-controlled cross-channel schedule, and no ERP endpoint or production setting is enabled by this document.
 
 ## Required shared behavior
 
@@ -12,7 +12,7 @@ Status: **not integrated**. The website has its own scheduled greeting and the A
 
 ## Integration work still required
 
-1. The review branch provides a storage foundation with revisions and transactional history. It is not connected to an owner interface or published snapshot. Build authenticated owner-only controls with CSRF protection and a read-only published snapshot; apply the migration only in isolated staging after backup and review.
+1. The review branch provides transactional storage and an owner-only settings screen with CSRF protection, live role checks, preview, and revision conflict handling. The screen is disabled unless JIC_FESTIVAL_ADMIN_ENABLED is explicitly set in an isolated environment. It is not connected to a published snapshot. Build a read-only published snapshot; apply the migration only in isolated staging after backup and review.
 2. Confirm how the website and Android app obtain the same snapshot without sharing their Firebase projects or exposing management credentials. Define refresh, freshness and failure behavior.
 3. Build an isolated staging environment with synthetic content and separately scoped identities. Test edits, preview, disable, date boundaries, simultaneous clients, stale data and rollback.
 4. Only after staging and owner review, plan the separate production changes. No production deployment, Firebase rule/function update, or configuration change is authorized by this document.

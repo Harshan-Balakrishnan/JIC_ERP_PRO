@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../app/helpers/festival_settings_store.php';
+require_once __DIR__ . '/../app/helpers/festival_owner_access.php';
 if (getenv('JIC_SYNTHETIC_CI_DB') !== '1') {
     fwrite(STDERR, "This test is restricted to the isolated synthetic CI database.\n");
     exit(2);
@@ -48,3 +49,14 @@ try {
 } catch (PDOException $e) {}
 check_festival_store(festival_settings_read($pdo) == $saved, 'history failure rolls back settings');
 echo "Festival storage revision, validation and atomic history tests passed\n";
+
+$pdo->exec("CREATE TEMPORARY TABLE roles (id INT PRIMARY KEY, name VARCHAR(80) NOT NULL) ENGINE=InnoDB");
+$pdo->exec("CREATE TEMPORARY TABLE users (id INT PRIMARY KEY, role_id INT NOT NULL, status VARCHAR(20) NOT NULL, deleted_at DATETIME NULL) ENGINE=InnoDB");
+$pdo->exec("INSERT INTO roles VALUES (1,'Owner'),(2,'Super Admin'),(3,'Manager')");
+$pdo->exec("INSERT INTO users VALUES (1,1,'active',NULL),(2,2,'active',NULL),(3,3,'active',NULL),(4,1,'blocked',NULL),(5,1,'active','2026-01-01')");
+check_festival_store(festival_owner_can_manage($pdo, 1), 'active owner allowed');
+check_festival_store(festival_owner_can_manage($pdo, 2), 'active super admin allowed');
+foreach ([0, 3, 4, 5, 999] as $id) check_festival_store(!festival_owner_can_manage($pdo, $id), 'unauthorized or inactive account rejected');
+$pdo->exec("UPDATE users SET role_id=3 WHERE id=1");
+check_festival_store(!festival_owner_can_manage($pdo, 1), 'role removal takes effect immediately');
+echo "Festival owner access checks passed\n";

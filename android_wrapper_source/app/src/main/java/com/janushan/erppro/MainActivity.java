@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -47,6 +48,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private TextView statusText;
     private String configuredHost;
+    private boolean pageLoadFailed;
 
     @Override
     public void onCreate(Bundle state) {
@@ -218,6 +220,13 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                pageLoadFailed = false;
+                statusText.setVisibility(View.GONE);
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleNavigation(request.getUrl());
             }
@@ -231,6 +240,7 @@ public class MainActivity extends Activity {
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 // Never bypass certificate errors; cancelling is the secure default.
                 handler.cancel();
+                pageLoadFailed = true;
                 statusText.setText("Secure connection failed. Check the server certificate and try again.");
                 statusText.setVisibility(View.VISIBLE);
             }
@@ -238,6 +248,7 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
+                    pageLoadFailed = true;
                     statusText.setText("Could not load the ERP. Check your internet connection and try Reload.");
                     statusText.setVisibility(View.VISIBLE);
                 }
@@ -246,7 +257,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String finishedUrl) {
                 super.onPageFinished(view, finishedUrl);
-                if (statusText != null) statusText.setVisibility(View.GONE);
+                if (!pageLoadFailed && statusText != null) statusText.setVisibility(View.GONE);
             }
         });
 

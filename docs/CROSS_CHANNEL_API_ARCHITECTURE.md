@@ -28,6 +28,8 @@ The endpoint is disabled by default. It requires explicit enablement and an upst
 
 A missing, invalid, stale or unmapped catalogue fails closed. Clients must not substitute old prices or present stale stock as current.
 
+Catalogue availability is based on the physical location balance minus active online-order holds. If active holds exceed the physical balance, publication fails until staff reconcile the discrepancy. Availability is a snapshot, not a reservation; stock and price must be validated again when an order is accepted.
+
 ### Direct client preview adapters
 
 Read-only API adapters are now implemented in the website and Android development branches:

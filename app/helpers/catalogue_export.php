@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/pos_idempotency.php';
+require_once __DIR__ . '/inventory.php';
 
 function valid_catalogue_text(mixed $v, int $max): bool {
     return is_string($v) && trim($v) !== '' && preg_match('//u', $v) === 1 && preg_match_all('/./us', $v) <= $max;
@@ -81,7 +82,15 @@ function export_catalogue(PDO $pdo,array $mapping,string $date): array {
             $row=$vanInventory->fetch();
             if ($row) $quantity=$row['quantity'] !== null ? (int)$row['quantity'] : null;
         }
-        // A missing location balance never falls back to factory stock.
+        // A missing location balance never falls back to factory stock. Active
+        // order holds reduce what may be offered, not the physical on-hand count.
+        if ($quantity !== null && $quantity >= 0) {
+            $held = inventory_reserved_quantity($pdo, $entry['stockId'], $entry['sourceType'], $entry['sourceId'], $date);
+            if ($held > $quantity) {
+                throw new RuntimeException('Reserved stock exceeds the physical balance. Reconcile inventory before publishing.');
+            }
+            $quantity -= $held;
+        }
         $items[]=catalogue_item($entry,$product,$quantity,$reorder);
     }
     return catalogue_projection($items,$date);
